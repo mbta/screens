@@ -195,7 +195,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
           with_headsign: boolean()
         }
 
-  @type serialized_headway_section_section :: %{
+  @type serialized_headway_section :: %{
           type: :headway_section,
           text: FreeTextLine.t(),
           layout: :full_screen | :row | :row_with_headsign
@@ -229,7 +229,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
   @type serialized_section ::
           serialized_no_data_section()
           | serialized_no_service_section()
-          | serialized_headway_section_section()
+          | serialized_headway_section()
           | serialized_overnight_service_section()
           | serialized_normal_section()
 
