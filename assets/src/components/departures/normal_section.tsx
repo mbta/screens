@@ -6,6 +6,7 @@ import NoticeRow from "./notice_row";
 import AlertRow from "./alert_row";
 import Header from "./header";
 import LaterDepartures, { MIN_LATER_DEPARTURES } from "./later_departures";
+import { Mode } from "Components/departures/mode";
 import { classWithModifier } from "Util/utils";
 
 export type Layout = {
@@ -25,6 +26,7 @@ export type NormalSection = {
   header: Header;
   grouping_type: GroupingType;
   rows: Row[];
+  mode: Mode;
 };
 
 export interface BaseFoldedSection {
