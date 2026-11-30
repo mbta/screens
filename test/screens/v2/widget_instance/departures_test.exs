@@ -1029,6 +1029,66 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_section(section, dup_screen, now, false)
     end
 
+    # TODO(NOW): Verify
+    test "does not group bus departures with same route ID, different headsign", %{
+      bus_shelter_screen: bus_shelter_screen,
+      now: now
+    } do
+      rows = [
+        %Departure{
+          prediction: %Prediction{
+            departure_time: ~U[2020-01-01T00:01:10Z],
+            route: route(id: "57", type: :bus),
+            trip: %Trip{headsign: "Watertown Yard", direction_id: 1},
+            stop: %Stop{}
+          }
+        },
+        %Departure{
+          prediction: %Prediction{
+            departure_time: ~U[2020-01-01T00:01:10Z],
+            route: route(id: "57", type: :bus),
+            trip: %Trip{headsign: "Watertown Yard via Union Square Allston", direction_id: 1},
+            stop: %Stop{}
+          }
+        }
+      ]
+
+      section = %NormalSection{
+        rows: rows,
+        layout: %Layout{},
+        header: %Header{
+          title: "Section Header"
+        },
+        grouping_type: :destination,
+        mode: :bus
+      }
+
+      assert %{
+               type: :normal_section,
+               header: %{
+                 wayfinding_information: nil
+               },
+               grouping_type: :destination,
+               layout: %{
+                 max: nil,
+                 min: 1,
+                 base: nil,
+                 include_later: false
+               },
+               rows: [
+                 %{
+                   headsign: %{headsigns: ["Watertown Yard"]},
+                   route: %{color: :yellow, text: "57", type: :text}
+                 },
+                 %{
+                   headsign: %{headsigns: ["Watertown Yard"]},
+                   route: %{color: :yellow, text: "57", type: :text}
+                 }
+               ]
+             } =
+               Departures.serialize_section(section, bus_shelter_screen, now, false)
+    end
+
     # TODO(NOW): Verify this is the intent. Note how DUP is not expressed here and that's OK
     test "groups bus departures by route ID", %{
       bus_shelter_screen: bus_shelter_screen,
