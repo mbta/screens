@@ -1029,6 +1029,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_section(section, dup_screen, now, false)
     end
 
+    # TODO(NOW): Verify this is the intent. Note how DUP is not expressed here and that's OK
     test "groups bus departures by route ID", %{
       bus_shelter_screen: bus_shelter_screen,
       now: now
