@@ -88,14 +88,20 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Departures do
           sections =
             Enum.map(sections_data, fn
               %{
-                section: %Section{header: header, layout: layout, grouping_type: grouping_type},
+                section: %Section{
+                  header: header,
+                  layout: layout,
+                  grouping_type: grouping_type,
+                  params: params
+                },
                 result: result
               } ->
                 %NormalSection{
                   rows: normal_section_rows(result),
                   layout: layout,
                   header: header,
-                  grouping_type: grouping_type
+                  grouping_type: grouping_type,
+                  mode: if(params, do: params.mode)
                 }
             end)
 

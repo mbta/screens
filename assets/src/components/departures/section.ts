@@ -9,6 +9,7 @@ import type {
 } from "./normal_section";
 import { OvernightSection } from "./overnight_section";
 import { NoServiceSection } from "./no_service_section";
+import type { TimeWithCrowding } from "./departure_times";
 
 export type Section =
   | (NormalSection & { type: "normal_section" })
@@ -143,7 +144,7 @@ const trimOneBy = (
       section.type === "folded_section" &&
       condition(length, section.layout)
     ) {
-      if (section.grouping_type === "destination") {
+      if (section.grouping_type === "destination" && section.mode !== "bus") {
         if (trimSectionForDestinationGrouping(section)) return true;
       } else {
         if (trimSection(section)) return true;
@@ -157,6 +158,8 @@ const trimOneBy = (
 // Destructively shift the last above-the-fold departure time in a section to
 // below-the-fold, if possible. Returns `true` if the section was trimmed.
 const trimSection = (section: FoldedSection): boolean => {
+  if (section.mode === "bus") return trimLatestBusDeparture(section);
+
   if (section.type === "folded_section") {
     const {
       rows: { aboveFold, belowFold },
@@ -190,6 +193,51 @@ const trimSection = (section: FoldedSection): boolean => {
   }
 
   return false;
+};
+
+const busTimeSortKey = (time: TimeWithCrowding): [number, number] => {
+  if (typeof time.time_in_epoch === "number") {
+    return [0, time.time_in_epoch];
+  }
+  return [time.time?.type === "headway" ? 3 : 2, 0];
+};
+
+const trimLatestBusDeparture = (section: FoldedSection): boolean => {
+  const { aboveFold, belowFold } = section.rows;
+  let latestRowIndex = -1;
+  let latestTimeIndex = -1;
+  let latestKey: [number, number] | undefined;
+
+  aboveFold.forEach((row, rowIndex) => {
+    if (row.type !== "departure_row") return;
+    row.times_with_crowding.forEach((time, timeIndex) => {
+      const key = busTimeSortKey(time);
+      if (
+        !latestKey ||
+        key[0] > latestKey[0] ||
+        (key[0] === latestKey[0] && key[1] >= latestKey[1])
+      ) {
+        latestKey = key;
+        latestRowIndex = rowIndex;
+        latestTimeIndex = timeIndex;
+      }
+    });
+  });
+
+  const row = aboveFold[latestRowIndex];
+  if (!row || row.type !== "departure_row") return false;
+  const trimmedTime = row.times_with_crowding[latestTimeIndex];
+  if (row.times_with_crowding.length === 1) {
+    aboveFold.splice(latestRowIndex, 1);
+  } else {
+    row.times_with_crowding.splice(latestTimeIndex, 1);
+  }
+  belowFold.unshift({
+    ...row,
+    id: _.uniqueId(`${row.id}_`),
+    times_with_crowding: [trimmedTime],
+  });
+  return true;
 };
 
 const trimSectionForDestinationGrouping = (

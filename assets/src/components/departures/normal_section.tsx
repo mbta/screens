@@ -34,6 +34,7 @@ export interface BaseFoldedSection {
   layout: Layout;
   header: Header;
   grouping_type: GroupingType;
+  mode?: Mode;
   rows: FoldedRows;
 }
 

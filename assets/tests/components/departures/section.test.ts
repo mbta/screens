@@ -41,6 +41,103 @@ describe("toDepartureSection", () => {
     });
   });
 
+  test.each(["time", "destination"] as const)(
+    "keeps earlier bus departures above the fold with %s grouping",
+    (groupingType) => {
+      const time = (minutes: number) =>
+        timeWithCrowding.build({
+          id: `${minutes}`,
+          time: { type: "minutes", minutes },
+          time_in_epoch: minutes * 60,
+        });
+      const ruggles = departureRow.build({
+        times_with_crowding: [time(2), time(3), time(20), time(25)],
+      });
+      const jackson = departureRow.build({ times_with_crowding: [time(4)] });
+      const section = normalSection.build({
+        mode: "bus",
+        grouping_type: groupingType,
+        layout: { max: 3, include_later: true },
+        rows: [ruggles, jackson],
+      });
+
+      expect(toDepartureSection(section)).toMatchObject({
+        rows: {
+          aboveFold: [
+            { times_with_crowding: [{ id: "2" }, { id: "3" }] },
+            { times_with_crowding: [{ id: "4" }] },
+          ],
+          belowFold: [
+            { times_with_crowding: [{ id: "20" }] },
+            { times_with_crowding: [{ id: "25" }] },
+          ],
+        },
+      });
+    },
+  );
+
+  test("orders bus timestamps and countdowns together when trimming", () => {
+    const countdown = timeWithCrowding.build({
+      id: "countdown",
+      time: { type: "minutes", minutes: 25 },
+      time_in_epoch: 25 * 60,
+    });
+    const scheduled = timeWithCrowding.build({
+      id: "scheduled",
+      time: { type: "timestamp", hour: 12, minute: 4 },
+      time_in_epoch: 4 * 60,
+    });
+    const section = normalSection.build({
+      mode: "bus",
+      layout: { max: 1, include_later: true },
+      rows: [
+        departureRow.build({ times_with_crowding: [scheduled, countdown] }),
+      ],
+    });
+
+    expect(toDepartureSection(section)).toMatchObject({
+      rows: {
+        aboveFold: [{ times_with_crowding: [{ id: "scheduled" }] }],
+        belowFold: [{ times_with_crowding: [{ id: "countdown" }] }],
+      },
+    });
+  });
+
+  test("keeps SL4 visible when limiting grouped buses without Later Departures", () => {
+    const time = (minutes: number) =>
+      timeWithCrowding.build({
+        id: `${minutes}`,
+        time: { type: "minutes", minutes },
+        time_in_epoch: minutes * 60,
+      });
+    const section = normalSection.build({
+      mode: "bus",
+      layout: { max: 3, include_later: false },
+      rows: [
+        departureRow.build({
+          route: { type: "text", color: "silver", text: "SL5" },
+          times_with_crowding: [time(1), time(10), time(20), time(30)],
+        }),
+        departureRow.build({
+          route: { type: "text", color: "silver", text: "SL4" },
+          times_with_crowding: [time(4), time(15)],
+        }),
+      ],
+    });
+
+    expect(toDepartureSection(section)).toMatchObject({
+      rows: {
+        aboveFold: [
+          {
+            route: { text: "SL5" },
+            times_with_crowding: [{ id: "1" }, { id: "10" }],
+          },
+          { route: { text: "SL4" }, times_with_crowding: [{ id: "4" }] },
+        ],
+      },
+    });
+  });
+
   test("creates overnight section", () => {
     expect(toDepartureSection(overnightSection)).toMatchObject({
       ...overnightSection,
@@ -157,6 +254,79 @@ describe("trimSections", () => {
     ]);
   });
 
+  test("trims the latest grouped bus time during overflow, not the last row", () => {
+    const time = (minutes: number) =>
+      timeWithCrowding.build({
+        id: `${minutes}`,
+        time: { type: "minutes", minutes },
+        time_in_epoch: minutes * 60,
+      });
+    const sections = [
+      buildFoldedSection({
+        mode: "bus",
+        grouping_type: "destination",
+        layout: { include_later: true },
+        rows: [
+          departureRow.build({
+            times_with_crowding: [time(2), time(3), time(20), time(25)],
+          }),
+          departureRow.build({ times_with_crowding: [time(4)] }),
+        ],
+      }),
+    ];
+
+    expect(trimSections(sections)).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            { times_with_crowding: [{ id: "2" }, { id: "3" }, { id: "20" }] },
+            { times_with_crowding: [{ id: "4" }] },
+          ],
+          belowFold: [{ times_with_crowding: [{ id: "25" }] }],
+        },
+      },
+    ]);
+  });
+
+  test("retains an earlier SL4 departure when trimming a taller SL5 row", () => {
+    const time = (minutes: number) =>
+      timeWithCrowding.build({
+        id: `${minutes}`,
+        time: { type: "minutes", minutes },
+        time_in_epoch: minutes * 60,
+      });
+    const section = buildFoldedSection({
+      mode: "bus",
+      layout: { include_later: false },
+      rows: [
+        departureRow.build({
+          route: { type: "text", color: "silver", text: "SL5" },
+          times_with_crowding: [time(1), time(10), time(20), time(30)],
+        }),
+        departureRow.build({
+          route: { type: "text", color: "silver", text: "SL4" },
+          times_with_crowding: [time(4)],
+        }),
+      ],
+    });
+
+    const once = trimSections([section]);
+    const twice = trimSections(once);
+    expect(twice).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            {
+              route: { text: "SL5" },
+              times_with_crowding: [{ id: "1" }, { id: "10" }],
+            },
+            { route: { text: "SL4" }, times_with_crowding: [{ id: "4" }] },
+          ],
+        },
+      },
+    ]);
+  });
+
   test("trims by time when destination grouping and only going one direction", () => {
     const rowsB = departureRow.buildList(5);
     const [rowB1, rowB2, rowB3, rowB4, ..._] = rowsB;
@@ -170,6 +340,7 @@ describe("trimSections", () => {
         layout: { base: 2 },
         rows: rowsB,
         grouping_type: "destination",
+        mode: "rl",
       }),
       buildFoldedSection({
         layout: { base: 2 },
@@ -205,6 +376,7 @@ describe("trimSections", () => {
         layout: { base: 2 },
         rows: allRows,
         grouping_type: "destination",
+        mode: "rl",
         direction_time_priority: 0,
       }),
       buildFoldedSection({
@@ -241,6 +413,7 @@ describe("trimSections", () => {
         layout: { base: 7, min: 2, max: null, include_later: false },
         rows: allRows,
         grouping_type: "destination",
+        mode: "rl",
       }),
       buildFoldedSection({
         layout: { base: 2 },
@@ -276,6 +449,7 @@ describe("trimSections", () => {
         layout: { base: 7, min: 2, max: null, include_later: false },
         rows: allRows,
         grouping_type: "destination",
+        mode: "rl",
       }),
       buildFoldedSection({
         layout: { base: 2 },

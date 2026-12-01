@@ -219,11 +219,14 @@ defmodule Screens.V2.WidgetInstance.Departures do
         }
 
   @type serialized_normal_section :: %{
+          # credo:disable-for-next-line Credo.Check.Design.TagTODO
+          # TODO(dept_group): remove the `optional()` qualifier when all departure grouping is complete
+          optional(:mode) => Mode.t(),
           type: :normal_section,
           rows: [serialized_normal_section_row()],
           layout: Layout.t(),
           header: String.t(),
-          grouping_type: :time | :departure
+          grouping_type: :time | :destination
         }
 
   @type serialized_section ::
@@ -420,17 +423,26 @@ defmodule Screens.V2.WidgetInstance.Departures do
     serialized_rows =
       rows
       |> Enum.take(@max_rows_per_section)
-      |> group_consecutive_departures(screen, :bus)
-      |> Enum.map(&serialize_departure_group(&1, screen, now))
-      |> Enum.sort_by(&List.first(&1.times_with_crowding), &order_departure_groups_by_time/2)
-      |> dbg(limit: :infinity, label: :RYAN)
+      |> Enum.map(&serialize_departure_group([&1], screen, now))
+      |> Enum.sort_by(fn serialized ->
+        serialized
+        |> Map.get(:times_with_crowding, [])
+        |> List.first()
+        |> bus_departure_time_sort_key()
+      end)
+      |> group_bus_departure_rows()
+      |> Enum.map(fn
+        [serialized] -> serialized
+        group -> combine_bus_departure_group(group)
+      end)
 
     %{
       type: :normal_section,
       rows: serialized_rows,
       layout: Layout.to_json(%{layout | min: 1}),
       header: wayfinding_with_s3_image_path(header, now) |> Header.to_json(),
-      grouping_type: grouping_type
+      grouping_type: grouping_type,
+      mode: :bus
     }
   end
 
@@ -498,14 +510,6 @@ defmodule Screens.V2.WidgetInstance.Departures do
       grouping_type: grouping_type
     }
   end
-
-  @spec order_departure_groups_by_time(
-          serialized_time_with_crowding() | nil,
-          serialized_time_with_crowding() | nil
-        ) :: 0 | 1
-  defp order_departure_groups_by_time(%{time_in_epoch: a}, %{time_in_epoch: b}), do: a <= b
-  defp order_departure_groups_by_time(_, nil), do: 0
-  defp order_departure_groups_by_time(nil, _), do: 1
 
   defp wayfinding_with_s3_image_path(
          %{wayfinding_information: %{schedule: schedule}} = header,
@@ -664,6 +668,65 @@ defmodule Screens.V2.WidgetInstance.Departures do
     rows
     |> Enum.uniq_by(&row_destination(&1))
     |> Enum.map(&[&1])
+  end
+
+  # Departures are ordered by their time_in_epoch value, followed by untimed status rows.
+  @spec bus_departure_time_sort_key(map() | nil) :: {0..4, integer()}
+  defp bus_departure_time_sort_key(%{time_in_epoch: epoch}), do: {0, epoch}
+  defp bus_departure_time_sort_key(%{time: %{type: :overnight}}), do: {2, 0}
+  defp bus_departure_time_sort_key(%{time: %{type: :headway}}), do: {3, 0}
+  defp bus_departure_time_sort_key(_), do: {4, 0}
+
+  @spec group_bus_departure_rows([serialized_normal_section_row()]) ::
+          [[serialized_normal_section_row()]]
+  defp group_bus_departure_rows(rows) do
+    {keys, groups} =
+      Enum.reduce(rows, {[], %{}}, fn serialized, {keys, groups} ->
+        key = bus_departure_grouping_key(serialized)
+
+        case Map.fetch(groups, key) do
+          {:ok, group} ->
+            {keys, Map.put(groups, key, [serialized | group])}
+
+          :error ->
+            {[key | keys], Map.put(groups, key, [serialized])}
+        end
+      end)
+
+    keys
+    |> Enum.reverse()
+    |> Enum.map(fn key -> groups |> Map.fetch!(key) |> Enum.reverse() end)
+  end
+
+  @spec bus_departure_grouping_key(map()) ::
+          {RoutePill.t(), serialized_headsign()} | reference()
+  defp bus_departure_grouping_key(%{is_first_trip: true}), do: make_ref()
+
+  defp bus_departure_grouping_key(%{
+         route: route,
+         headsign: headsign,
+         times_with_crowding: [%{time_in_epoch: _} | _]
+       }),
+       do: {route, headsign}
+
+  defp bus_departure_grouping_key(_serialized), do: make_ref()
+
+  @spec combine_bus_departure_group([serialized_normal_section_row()]) ::
+          serialized_normal_section_row()
+  defp combine_bus_departure_group(group) do
+    [first_serialized | _] = group
+
+    id =
+      group
+      |> Enum.flat_map(& &1.times_with_crowding)
+      |> Enum.map(& &1.id)
+      |> Enum.sort()
+      |> Enum.join("")
+      |> hash_and_encode()
+
+    times_with_crowding = Enum.flat_map(group, & &1.times_with_crowding)
+
+    Map.merge(first_serialized, %{id: id, times_with_crowding: times_with_crowding})
   end
 
   @doc """
