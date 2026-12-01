@@ -411,17 +411,16 @@ defmodule Screens.V2.WidgetInstance.Departures do
           layout: layout,
           header: %Header{} = header,
           grouping_type: grouping_type,
-          mode: mode
+          mode: :bus
         },
         screen,
         now,
         _is_only_section
-      )
-      when mode in [:bus, :sl] do
+      ) do
     serialized_rows =
       rows
       |> Enum.take(@max_rows_per_section)
-      |> group_consecutive_departures(screen, mode)
+      |> group_consecutive_departures(screen, :bus)
       |> Enum.map(&serialize_departure_group(&1, screen, now))
 
     %{
