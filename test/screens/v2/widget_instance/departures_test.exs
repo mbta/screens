@@ -1174,6 +1174,93 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
              } =
                Departures.serialize_section(section, bus_shelter_screen, now, false)
     end
+
+    test "orders bus departures by time", %{
+      bus_shelter_screen: bus_shelter_screen,
+      now: now
+    } do
+      rows = [
+        %Departure{
+          prediction: %Prediction{
+            departure_time: DateTime.add(now, 5, :minute),
+            route: route(id: "15", type: :bus),
+            trip: %Trip{headsign: "Ruggles", direction_id: 1},
+            stop: %Stop{}
+          }
+        },
+        %Departure{
+          prediction: %Prediction{
+            departure_time: DateTime.add(now, 2, :minute),
+            route: route(id: "44", type: :bus),
+            trip: %Trip{headsign: "Ruggles", direction_id: 1},
+            stop: %Stop{}
+          }
+        },
+        %Departure{
+          prediction: %Prediction{
+            departure_time: DateTime.add(now, 6, :minute),
+            route: route(id: "44", type: :bus),
+            trip: %Trip{headsign: "Ruggles", direction_id: 1},
+            stop: %Stop{}
+          }
+        },
+        %Departure{
+          prediction: %Prediction{
+            departure_time: DateTime.add(now, 3, :minute),
+            route: route(id: "45", type: :bus),
+            trip: %Trip{headsign: "Ruggles", direction_id: 1},
+            stop: %Stop{}
+          }
+        },
+        %Departure{
+          prediction: %Prediction{
+            departure_time: DateTime.add(now, 4, :minute),
+            route: route(id: "45", type: :bus),
+            trip: %Trip{headsign: "Ruggles", direction_id: 1},
+            stop: %Stop{}
+          }
+        }
+      ]
+
+      section = %NormalSection{
+        rows: rows,
+        layout: %Layout{},
+        header: %Header{
+          title: "Section Header"
+        },
+        grouping_type: :destination,
+        mode: :bus
+      }
+
+      assert %{
+               type: :normal_section,
+               header: %{
+                 wayfinding_information: nil
+               },
+               grouping_type: :destination,
+               layout: %{
+                 max: nil,
+                 min: 1,
+                 base: nil,
+                 include_later: false
+               },
+               rows: [
+                 %{
+                   headsign: %{headsigns: ["Ruggles"]},
+                   route: %{color: :yellow, text: "44", type: :text}
+                 },
+                 %{
+                   headsign: %{headsigns: ["Ruggles"]},
+                   route: %{color: :yellow, text: "45", type: :text}
+                 },
+                 %{
+                   headsign: %{headsigns: ["Ruggles"]},
+                   route: %{color: :yellow, text: "15", type: :text}
+                 }
+               ]
+             } =
+               Departures.serialize_section(section, bus_shelter_screen, now, false)
+    end
   end
 
   describe "group_consecutive_departures/3" do

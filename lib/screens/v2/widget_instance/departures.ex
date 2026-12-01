@@ -201,7 +201,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
           layout: :full_screen | :row | :row_with_headsign
         }
 
-  @type serialize_normal_section_row :: %{
+  @type serialized_normal_section_row :: %{
           id: String.t(),
           type: :departure_row,
           route: RoutePill.t(),
@@ -220,7 +220,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
 
   @type serialized_normal_section :: %{
           type: :normal_section,
-          rows: [serialize_normal_section_row()],
+          rows: [serialized_normal_section_row()],
           layout: Layout.t(),
           header: String.t(),
           grouping_type: :time | :departure
@@ -422,6 +422,8 @@ defmodule Screens.V2.WidgetInstance.Departures do
       |> Enum.take(@max_rows_per_section)
       |> group_consecutive_departures(screen, :bus)
       |> Enum.map(&serialize_departure_group(&1, screen, now))
+      |> Enum.sort_by(&List.first(&1.times_with_crowding), &order_departure_groups_by_time/2)
+      |> dbg(limit: :infinity, label: :RYAN)
 
     %{
       type: :normal_section,
@@ -496,6 +498,14 @@ defmodule Screens.V2.WidgetInstance.Departures do
       grouping_type: grouping_type
     }
   end
+
+  @spec order_departure_groups_by_time(
+          serialized_time_with_crowding() | nil,
+          serialized_time_with_crowding() | nil
+        ) :: 0 | 1
+  defp order_departure_groups_by_time(%{time_in_epoch: a}, %{time_in_epoch: b}), do: a <= b
+  defp order_departure_groups_by_time(_, nil), do: 0
+  defp order_departure_groups_by_time(nil, _), do: 1
 
   defp wayfinding_with_s3_image_path(
          %{wayfinding_information: %{schedule: schedule}} = header,
