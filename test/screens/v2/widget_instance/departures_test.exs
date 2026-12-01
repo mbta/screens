@@ -1029,8 +1029,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_section(section, dup_screen, now, false)
     end
 
-    # TODO(NOW): Verify
-    test "does not group bus departures with same route ID, different headsign", %{
+    test "does not group bus departures with different headsigns", %{
       bus_shelter_screen: bus_shelter_screen,
       now: now
     } do
@@ -1089,8 +1088,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_section(section, bus_shelter_screen, now, false)
     end
 
-    # TODO(NOW): Verify this is the intent. Note how DUP is not expressed here and that's OK
-    test "groups bus departures by route ID", %{
+    test "groups bus departures by headsign, separating by route", %{
       bus_shelter_screen: bus_shelter_screen,
       now: now
     } do
@@ -1177,7 +1175,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_section(section, bus_shelter_screen, now, false)
     end
 
-    test "groups SL bus departures by route ID", %{
+    test "groups SL departures by headsign, separating by route", %{
       bus_shelter_screen: bus_shelter_screen,
       now: now
     } do
