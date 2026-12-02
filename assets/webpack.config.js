@@ -85,15 +85,17 @@ module.exports = (env, argv) => {
                   {
                     useBuiltIns: "usage",
                     corejs: require("core-js/package.json").version,
-                    // Chrome 51 (on DUPs) fails to parse some destructuring assignments e.g. `((f()), [a] = b)`,
-                    // a shape Terser minifying can produce (just from SWR dependency at time of fix).
-                    // Babel considers destructuring supported in Chrome 51, so force it to be transpiled.
-                    include: ["@babel/plugin-transform-destructuring"],
                   },
                 ],
                 // "automatic" will be the default in Babel 8
                 ["@babel/preset-react", { runtime: "automatic" }],
                 "@babel/preset-typescript",
+              ],
+              plugins: [
+                // Chrome 51 (on DUPs) fails to parse some destructuring assignments e.g. `((f()), [a] = b)`,
+                // a shape Terser minifying can produce (just from SWR dependency at time of fix).
+                // Babel considers destructuring supported in Chrome 51, so force it to be transpiled.
+                "@babel/plugin-transform-destructuring",
               ],
               // Removing comments is needed b/c of webpackIgnore comments in react-router
               // See: https://github.com/remix-run/react-router/issues/12751
