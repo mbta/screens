@@ -11,7 +11,7 @@
 
 .departure-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: max-content 1fr max-content;
   column-gap: 24px;
   padding-right: 32px;
   padding-left: 32px;
@@ -29,12 +29,10 @@
 
 .departure-row__destination {
   min-width: 0;
-  max-width: 520px;
-  height: 74px;
   margin-top: 32px;
+  text-align: start;
 }
 
 .departure-row__time {
-  justify-self: end;
   margin-top: 32px;
 }
