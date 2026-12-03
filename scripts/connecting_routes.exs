@@ -8,7 +8,7 @@
 # TODO: The script is largely correct, but there were a couple oddities... For example: CR-Foxboro was left out as a current transfer option at South Station
 # but that trip still seems to be running. Why was it left out?
 #
-# API_V3_KEY should be set in the environment via command line or just set in the .envrc file
+# API_V3_URL and API_V3_KEY should be set in the environment via command line or just set in the .envrc file
 #
 # Example usages:
 # mix run scripts/connecting_routes.exs --service-date 2022-06-25
@@ -40,11 +40,12 @@ defmodule RouteConnections do
   @excluded_routes ["746", "8993"]
 
   def calculate(route_pattern_id, service_date) do
+    base_url = System.get_env("API_V3_URL")
     req_options = [headers: [{"x-api-key", System.get_env("API_V3_KEY")}]]
 
     {:ok, %{status: 200, body: %{"included" => included}}} =
       Req.get(
-        "https://api-v3.mbta.com/trips?filter[route_pattern]=#{route_pattern_id}&filter[date]=#{service_date}&include=stops.parent_station.connecting_stops,stops.parent_station.child_stops",
+        "#{base_url}trips?filter[route_pattern]=#{route_pattern_id}&filter[date]=#{service_date}&include=stops.parent_station.connecting_stops,stops.parent_station.child_stops",
         req_options
       )
 
@@ -98,7 +99,7 @@ defmodule RouteConnections do
     get_typical_routes = fn stop ->
       {:ok, %{status: 200, body: %{"data" => route_patterns_data}}} =
         Req.get(
-          "https://api-v3.mbta.com/route_patterns?filter[stop]=#{URI.encode(stop)}",
+          "#{base_url}route_patterns?filter[stop]=#{URI.encode(stop)}",
           req_options
         )
 
@@ -117,7 +118,7 @@ defmodule RouteConnections do
 
     fetch_all_routes = fn ->
       {:ok, %{status: 200, body: %{"data" => routes_data}}} =
-        Req.get("https://api-v3.mbta.com/routes?filter[listed_route]=true", req_options)
+        Req.get("#{base_url}routes?filter[listed_route]=true", req_options)
 
       routes_data
       |> Enum.map(fn %{"id" => id} = route -> {id, route} end)
@@ -164,8 +165,6 @@ if single_route_pattern == nil do
     IO.puts("Calculating connections for: #{route}")
     routes_by_station = RouteConnections.calculate(route, service_date)
     RouteConnections.print_routes_by_station(route, routes_by_station)
-    # To avoid getting rate limited
-    :timer.sleep(1000)
   end)
 else
   IO.puts("Calculating connections for: #{single_route_pattern}")
