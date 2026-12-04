@@ -26,9 +26,9 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDeparturesTest do
     }
   end
 
-  defp build_section do
+  defp build_section(title \\ nil) do
     %Section{
-      header: %Header{subtitle: "Subtitle", arrow: :ne},
+      header: %Header{title: title, subtitle: "Subtitle", arrow: :ne},
       layout: %Layout{},
       grouping_type: :time,
       params: %Params{mode: :rl}
@@ -209,6 +209,26 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDeparturesTest do
 
       assert Enum.all?(widget_section.rows, &match?(%AlertRow{displayed_headsign: nil}, &1))
       assert match?(%Header{arrow: "", subtitle: nil}, widget_section.header)
+    end
+
+    test "combines alert only sections that have different alerts" do
+      screen = build_screen(:pre_fare_v2)
+      section = build_section("Downtown")
+      section_two = build_section("Uptown")
+
+      alert_item = build_alert_item("r1", "Downtown", 0, :rl)
+      alert_item_two = build_alert_item("r2", "Uptown", 0, :rl)
+
+      rds_data = [{:ok, [alert_item]}, {:ok, [alert_item_two]}]
+      departures_config = %Departures{sections: [section, section_two]}
+
+      result = RdsDepartures.create_departure_sections(rds_data, departures_config, screen)
+
+      assert length(result) == 1
+      {_section, widget_section} = List.first(result)
+
+      assert Enum.all?(widget_section.rows, &match?(%AlertRow{displayed_headsign: nil}, &1))
+      assert match?(%Header{arrow: "", title: "Red Line"}, widget_section.header)
     end
   end
 end

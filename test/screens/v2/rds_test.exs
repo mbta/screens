@@ -187,7 +187,6 @@ defmodule Screens.V2.RDSTest do
     end)
   end
 
-  @tag :capture_log
   describe "get/1 with service date" do
     test "reads parsed schedules using the supplied service date" do
       stop_id = inspect(make_ref())
