@@ -1068,8 +1068,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
       status_pages != nil -> %{type: :status, pages: status_pages}
       subway? and boarding?(departure, second_diff) -> %{type: :text, text: "BRD"}
       second_diff <= 30 -> %{type: :text, text: if(subway?, do: "ARR", else: "Now")}
-      minute_diff < 60 -> %{type: :minutes, minutes: minute_diff}
-      true -> serialize_timestamp(departure_time)
+      true -> %{type: :minutes, minutes: minute_diff}
     end
   end
 

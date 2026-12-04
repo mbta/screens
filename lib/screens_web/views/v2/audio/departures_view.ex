@@ -224,8 +224,15 @@ defmodule ScreensWeb.V2.Audio.DeparturesView do
   defp render_time(%{type: :text, text: "ARR"}), do: "is now arriving"
   defp render_time(%{type: :text, text: "Now"}), do: "is now arriving"
 
-  defp render_time(%{type: :minutes, minutes: minute_diff}) do
+  defp render_time(%{type: :minutes, minutes: minute_diff}) when minute_diff <= 60 do
     ~E|<%= minute_diff %>, <%= pluralize_minutes(minute_diff) %>|
+  end
+
+  defp render_time(%{type: :minutes, minutes: minute_diff}) when minute_diff > 60 do
+    hour = div(minute_diff, 60)
+    minute_remainder = rem(minute_diff, 60)
+
+    ~E|<%= hour %>, <%= pluralize_hours(hour) %>, and, <%= minute_remainder %>, <%= pluralize_minutes(minute_remainder) %>|
   end
 
   defp render_time(%{type: :timestamp, hour: hour, minute: minute}) do
@@ -235,6 +242,9 @@ defmodule ScreensWeb.V2.Audio.DeparturesView do
 
   defp pluralize_minutes(1), do: "minute"
   defp pluralize_minutes(_), do: "minutes"
+
+  defp pluralize_hours(1), do: "hour"
+  defp pluralize_hours(_), do: "hours"
 
   defp preposition_for_time_type(:text), do: nil
   defp preposition_for_time_type(:minutes), do: "in,"

@@ -1756,7 +1756,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_time_with_crowding(departure, bus_shelter_screen, now)
     end
 
-    test "correctly serializes timestamps", %{bus_shelter_screen: screen} do
+    test "correctly serializes times over an hour away", %{bus_shelter_screen: screen} do
       now = ~U[2020-01-01T00:00:00Z]
 
       departure = %Departure{
@@ -1768,7 +1768,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
         }
       }
 
-      assert %{id: nil, crowding: nil, time: %{type: :timestamp, hour: 12, minute: 20}} =
+      assert %{id: nil, crowding: nil, time: %{type: :minutes, minutes: 320}} =
                Departures.serialize_time_with_crowding(departure, screen, now)
     end
 
