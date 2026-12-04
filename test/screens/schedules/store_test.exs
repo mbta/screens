@@ -36,44 +36,44 @@ defmodule Screens.Schedules.StoreTest do
   } do
     parent = self()
 
-    acquire = fn params, requested_date, nil ->
-      send(parent, {:acquired, params, requested_date})
+    fetch = fn params, requested_date, nil ->
+      send(parent, {:fetched, params, requested_date})
       {:ok, [%Schedule{id: "schedule"}], "modified"}
     end
 
-    opts = Keyword.put(opts, :acquire_fn, acquire)
+    opts = Keyword.put(opts, :fetch_fn, fetch)
     assert {:ok, %Dataset{} = dataset} = Store.fetch_dataset(%{stop_ids: ["b", "a"]}, date, opts)
-    assert_receive {:acquired, %{stop_ids: ["a", "b"]}, ^date}
+    assert_receive {:fetched, %{stop_ids: ["a", "b"]}, ^date}
     assert dataset.source_version == nil
     assert dataset.query_coverage == %{params: %{stop_ids: ["a", "b"]}, complete?: true}
     assert {:ok, ^dataset} = Store.fetch_dataset(%{stop_ids: ["a", "b", "b"]}, date, opts)
-    refute_receive {:acquired, _, _}
+    refute_receive {:fetched, _, _}
     assert {:ok, _} = Store.fetch_dataset(%{stop_ids: ["a"]}, date, opts)
-    assert_receive {:acquired, %{stop_ids: ["a"]}, ^date}
+    assert_receive {:fetched, %{stop_ids: ["a"]}, ^date}
     tomorrow = Date.add(date, 1)
     assert {:ok, _} = Store.fetch_dataset(%{stop_ids: ["a"]}, tomorrow, opts)
-    assert_receive {:acquired, _, ^tomorrow}
+    assert_receive {:fetched, _, ^tomorrow}
   end
 
   test "coalesces concurrent acquisitions", %{opts: opts, date: date} do
     parent = self()
 
-    acquire = fn _, _, _ ->
-      send(parent, :acquired)
+    fetch = fn _, _, _ ->
+      send(parent, :fetched)
 
       receive do
         :release -> {:ok, [], nil}
       end
     end
 
-    opts = Keyword.put(opts, :acquire_fn, acquire)
+    opts = Keyword.put(opts, :fetch_fn, fetch)
     first = Task.async(fn -> Store.fetch_dataset(%{}, date, opts) end)
-    assert_receive :acquired
+    assert_receive :fetched
     second = Task.async(fn -> Store.fetch_dataset(%{}, date, opts) end)
     send(first.pid, :release)
     assert {:ok, dataset} = Task.await(first)
     assert {:ok, ^dataset} = Task.await(second)
-    refute_receive :acquired
+    refute_receive :fetched
   end
 
   test "revalidation retains generation and retrieval time", %{opts: opts, date: date} do
@@ -81,7 +81,7 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               opts ++ [acquire_fn: fn _, _, nil -> {:ok, [], "modified"} end]
+               opts ++ [fetch_fn: fn _, _, nil -> {:ok, [], "modified"} end]
              )
 
     before_boundary = Keyword.put(opts, :now, DateTime.add(opts[:now], 59, :minute))
@@ -90,13 +90,13 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               before_boundary ++ [acquire_fn: fn _, _, _ -> flunk("unexpected revalidation") end]
+               before_boundary ++ [fetch_fn: fn _, _, _ -> flunk("unexpected revalidation") end]
              )
 
     later = DateTime.add(opts[:now], 60, :minute)
     opts = Keyword.put(opts, :now, later)
-    acquire = fn _, _, "modified" -> :not_modified end
-    assert {:ok, updated} = Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: acquire])
+    fetch = fn _, _, "modified" -> :not_modified end
+    assert {:ok, updated} = Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fetch])
     assert updated.generation == original.generation
     assert updated.retrieved_at == original.retrieved_at
     assert updated.validated_at == later
@@ -110,13 +110,13 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               opts ++ [acquire_fn: fn _, _, _ -> {:ok, [], nil} end]
+               opts ++ [fetch_fn: fn _, _, _ -> {:ok, [], nil} end]
              )
 
     opts = Keyword.put(opts, :now, DateTime.add(opts[:now], 60, :minute))
 
     assert {:ok, ^original} =
-             Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: fn _, _, _ -> :error end])
+             Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fn _, _, _ -> :error end])
 
     assert {:ok, ^original} = TestCache.fetch(Store.key(%{}, date))
 
@@ -124,14 +124,14 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               opts ++ [acquire_fn: fn _, _, _ -> {:ok, [], nil} end]
+               opts ++ [fetch_fn: fn _, _, _ -> {:ok, [], nil} end]
              )
 
     refute replaced.generation == original.generation
   end
 
   test "cold failures are not cached", %{opts: opts, date: date} do
-    assert :error = Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: fn _, _, _ -> :error end])
+    assert :error = Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fn _, _, _ -> :error end])
     assert {:error, _} = TestCache.fetch(Store.key(%{}, date))
   end
 
@@ -143,14 +143,14 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               opts ++ [acquire_fn: fn _, _, _ -> {:ok, [], nil} end]
+               opts ++ [fetch_fn: fn _, _, _ -> {:ok, [], nil} end]
              )
 
     assert :error =
              Store.fetch_dataset(
                %{},
                Date.add(date, 1),
-               opts ++ [acquire_fn: fn _, _, _ -> :error end]
+               opts ++ [fetch_fn: fn _, _, _ -> :error end]
              )
   end
 
@@ -162,14 +162,14 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               opts ++ [acquire_fn: fn _, _, _ -> {:ok, [], nil} end]
+               opts ++ [fetch_fn: fn _, _, _ -> {:ok, [], nil} end]
              )
 
     key = Store.key(%{}, date)
     assert :ok = TestCache.put(key, %{original | service_date: Date.add(date, -1)})
 
     assert :error =
-             Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: fn _, _, nil -> :error end])
+             Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fn _, _, nil -> :error end])
   end
 
   test "does not return stale data that expires during refresh", %{opts: opts, date: date} do
@@ -177,44 +177,44 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               opts ++ [acquire_fn: fn _, _, _ -> {:ok, [], nil} end]
+               opts ++ [fetch_fn: fn _, _, _ -> {:ok, [], nil} end]
              )
 
     later_opts = Keyword.put(opts, :now, DateTime.add(opts[:now], 60, :minute))
     key = Store.key(%{}, date)
 
-    acquire = fn _, _, _ ->
+    fetch = fn _, _, _ ->
       assert {:ok, true} = TestCache.expire(key, 0)
       :error
     end
 
-    assert :error = Store.fetch_dataset(%{}, date, later_opts ++ [acquire_fn: acquire])
+    assert :error = Store.fetch_dataset(%{}, date, later_opts ++ [fetch_fn: fetch])
   end
 
   test "datasets expire two hours after successful publication", %{opts: opts, date: date} do
-    acquire = fn _, _, nil -> {:ok, [], "modified"} end
-    assert {:ok, _} = Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: acquire])
+    fetch = fn _, _, nil -> {:ok, [], "modified"} end
+    assert {:ok, _} = Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fetch])
     key = Store.key(%{}, date)
     assert {:ok, ttl} = TestCache.ttl(key)
     assert ttl > :timer.minutes(119) and ttl <= :timer.hours(2)
 
     assert {:ok, true} = TestCache.expire(key, 0)
     assert {:error, _} = TestCache.fetch(key)
-    assert {:ok, _} = Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: acquire])
+    assert {:ok, _} = Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fetch])
   end
 
   test "only successful revalidation renews the TTL", %{opts: opts, date: date} do
-    acquire = fn _, _, nil -> {:ok, [], "modified"} end
-    assert {:ok, original} = Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: acquire])
+    fetch = fn _, _, nil -> {:ok, [], "modified"} end
+    assert {:ok, original} = Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fetch])
     key = Store.key(%{}, date)
     assert {:ok, true} = TestCache.expire(key, :timer.minutes(10))
 
-    assert {:ok, _} = Store.fetch_dataset(%{}, date, opts ++ [acquire_fn: acquire])
+    assert {:ok, _} = Store.fetch_dataset(%{}, date, opts ++ [fetch_fn: fetch])
     assert {:ok, ttl} = TestCache.ttl(key)
     assert ttl <= :timer.minutes(10)
 
     later_opts = Keyword.put(opts, :now, DateTime.add(opts[:now], 60, :minute))
-    failure_opts = later_opts ++ [acquire_fn: fn _, _, _ -> :error end]
+    failure_opts = later_opts ++ [fetch_fn: fn _, _, _ -> :error end]
     assert {:ok, ^original} = Store.fetch_dataset(%{}, date, failure_opts)
     assert {:ok, ttl} = TestCache.ttl(key)
     assert ttl <= :timer.minutes(10)
@@ -223,7 +223,7 @@ defmodule Screens.Schedules.StoreTest do
              Store.fetch_dataset(
                %{},
                date,
-               later_opts ++ [acquire_fn: fn _, _, "modified" -> :not_modified end]
+               later_opts ++ [fetch_fn: fn _, _, "modified" -> :not_modified end]
              )
 
     assert {:ok, ttl} = TestCache.ttl(key)

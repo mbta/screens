@@ -28,13 +28,12 @@ defmodule Screens.Schedules.Store do
         }
   @type key :: {Date.t(), Dataset.query_params()}
   @type dataset_result :: {:ok, Dataset.t()} | :error
-  @type acquisition_result :: {:ok, [Schedule.t()], String.t() | nil} | :not_modified | :error
-  @type acquire_fn ::
-          (Dataset.query_params(), Date.t(), String.t() | nil -> acquisition_result())
+  @type fetch_result :: {:ok, [Schedule.t()], String.t() | nil} | :not_modified | :error
+  @type fetch_fn :: (Dataset.query_params(), Date.t(), String.t() | nil -> fetch_result())
   @type opts :: [
           cache: module(),
           now: DateTime.t(),
-          acquire_fn: acquire_fn(),
+          fetch_fn: fetch_fn(),
           freshness_ms: non_neg_integer()
         ]
 
@@ -47,7 +46,7 @@ defmodule Screens.Schedules.Store do
   end
 
   @doc "Canonical key: explicit service date plus request parameters."
-  @spec key(params(), Date.t()) :: key()
+  @spec key(map(), Date.t()) :: key()
   def key(params, %Date{} = service_date) do
     params =
       params
@@ -66,7 +65,7 @@ defmodule Screens.Schedules.Store do
     {service_date, params}
   end
 
-  @spec fetch(params(), Date.t()) :: Schedule.result()
+  @spec fetch(map(), Date.t()) :: Schedule.result()
   def fetch(params, date) do
     case fetch_dataset(params, date) do
       {:ok, dataset} -> {:ok, dataset.schedules}
@@ -75,18 +74,18 @@ defmodule Screens.Schedules.Store do
   end
 
   @doc "Returns a dataset, falling back to unexpired same-date data if refresh fails."
-  @spec fetch_dataset(params(), Date.t(), opts()) :: dataset_result()
+  @spec fetch_dataset(map(), Date.t(), opts()) :: dataset_result()
   def fetch_dataset(params, date, opts \\ []) do
     cache = Keyword.get(opts, :cache, Cache)
     # A caller-supplied clock is supported; this is the public API's default.
     # credo:disable-for-next-line Screens.Checks.UntestableDateTime
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
-    acquire = Keyword.get(opts, :acquire_fn, &Fetch.acquire/3)
+    fetch = Keyword.get(opts, :fetch_fn, &Fetch.fetch/3)
     freshness_ms = Keyword.get(opts, :freshness_ms, @freshness_interval)
     key = key(params, date)
 
     case cache.transaction(
-           fn -> load(cache, key, acquire, now, freshness_ms) end,
+           fn -> load(cache, key, fetch, now, freshness_ms) end,
            keys: [key],
            retries: 50,
            retry_interval: 100
@@ -96,8 +95,8 @@ defmodule Screens.Schedules.Store do
     end
   end
 
-  @spec load(module(), key(), acquire_fn(), DateTime.t(), non_neg_integer()) :: dataset_result()
-  defp load(cache, {date, params} = key, acquire, now, freshness_ms) do
+  @spec load(module(), key(), fetch_fn(), DateTime.t(), non_neg_integer()) :: dataset_result()
+  defp load(cache, {date, params} = key, fetch, now, freshness_ms) do
     previous =
       case cache.fetch(key) do
         {:ok, %Dataset{service_date: ^date} = dataset} -> dataset
@@ -110,7 +109,7 @@ defmodule Screens.Schedules.Store do
       validator = if previous, do: previous.last_modified
 
       result =
-        case acquire.(params, date, validator) do
+        case fetch.(params, date, validator) do
           {:ok, schedules, modified} ->
             dataset = %Dataset{
               schedules: schedules,

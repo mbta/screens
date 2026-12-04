@@ -198,7 +198,7 @@ defmodule Screens.V2.RDSTest do
 
       assert {:ok, _} =
                Store.fetch_dataset(canonical_params, date,
-                 acquire_fn: fn _, _, _ -> {:ok, [], nil} end
+                 fetch_fn: fn _, _, _ -> {:ok, [], nil} end
                )
 
       on_exit(fn -> Store.Cache.delete(Store.key(canonical_params, date)) end)

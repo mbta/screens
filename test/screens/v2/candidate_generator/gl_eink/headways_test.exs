@@ -24,9 +24,7 @@ defmodule Screens.V2.CandidateGenerator.GlEink.HeadwaysTest do
     params = %{stop_ids: [stop_id], direction_id: 0}
 
     assert {:ok, _} =
-             Store.fetch_dataset(params, date,
-               acquire_fn: fn _, _, _ -> {:ok, schedules, nil} end
-             )
+             Store.fetch_dataset(params, date, fetch_fn: fn _, _, _ -> {:ok, schedules, nil} end)
 
     on_exit(fn -> Store.Cache.delete(Store.key(params, date)) end)
   end

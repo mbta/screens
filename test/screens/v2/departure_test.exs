@@ -489,7 +489,7 @@ defmodule Screens.V2.DepartureTest do
       for {date, records} <- [{~D[2024-10-11], schedules}, {~D[2024-10-12], []}] do
         assert {:ok, _} =
                  Store.fetch_dataset(params, date,
-                   acquire_fn: fn _, _, _ -> {:ok, records, nil} end
+                   fetch_fn: fn _, _, _ -> {:ok, records, nil} end
                  )
 
         on_exit(fn -> Store.Cache.delete(Store.key(params, date)) end)

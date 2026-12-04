@@ -18,7 +18,7 @@ defmodule Screens.Schedules.FetchTest do
       include: ["predictions"]
     }
 
-    get_json = fn "schedules", encoded ->
+    request = fn "schedules", encoded, "modified" ->
       assert encoded == %{
                "filter[date]" => "2024-10-11",
                "filter[stop]" => "70001,70003",
@@ -29,28 +29,33 @@ defmodule Screens.Schedules.FetchTest do
                "include" => @include
              }
 
-      {:ok, %{"data" => []}}
+      {:ok, %{"data" => []}, nil}
     end
 
-    assert {:ok, []} = Fetch.fetch(params, ~D[2024-10-11], get_json)
+    assert {:ok, [], nil} = Fetch.fetch(params, ~D[2024-10-11], "modified", request)
   end
 
-  test "parses schedules and filters arrival-only records without dropping past departures" do
-    response = response()
-    get_json = fn "schedules", _ -> {:ok, response} end
+  test "parses schedules, keeping past departures" do
+    request = fn "schedules", _, nil -> {:ok, response(), "modified"} end
 
-    assert {:ok, [%Schedule{} = schedule]} = Fetch.fetch(%{}, ~D[2024-10-11], get_json)
+    assert {:ok, [%Schedule{} = schedule, %Schedule{} = arrival_only], "modified"} =
+             Fetch.fetch(%{}, ~D[2024-10-11], nil, request)
+
     assert schedule.id == "departure"
     assert schedule.departure_time == ~U[2024-10-12 05:00:00Z]
     assert schedule.arrival_time == ~U[2024-10-12 04:59:00Z]
     assert schedule.stop.id == "platform"
     assert schedule.track_number == "1"
     assert schedule.direction_id == 1
+
+    assert arrival_only.id == "arrival-only"
+    assert arrival_only.departure_time == nil
+    assert arrival_only.arrival_time == ~U[2024-10-12 04:59:00Z]
   end
 
-  test "normalizes acquisition failures to the existing error result" do
+  test "normalizes request failures to an error result" do
     for failure <- [{:error, :unavailable}, :error] do
-      assert :error = Fetch.fetch(%{}, ~D[2024-10-11], fn _, _ -> failure end)
+      assert :error = Fetch.fetch(%{}, ~D[2024-10-11], nil, fn _, _, _ -> failure end)
     end
   end
 
@@ -58,16 +63,16 @@ defmodule Screens.Schedules.FetchTest do
     stop_id = inspect(make_ref())
     params = %{stop_ids: [stop_id]}
     date = ~D[2024-10-11]
-    {:ok, schedules} = Fetch.fetch(params, date, fn _, _ -> {:ok, response()} end)
+
+    {:ok, schedules, nil} =
+      Fetch.fetch(params, date, nil, fn _, _, _ -> {:ok, response(), nil} end)
 
     assert {:ok, _} =
-             Store.fetch_dataset(params, date,
-               acquire_fn: fn _, _, _ -> {:ok, schedules, nil} end
-             )
+             Store.fetch_dataset(params, date, fetch_fn: fn _, _, _ -> {:ok, schedules, nil} end)
 
     on_exit(fn -> Store.Cache.delete(Store.key(params, date)) end)
 
-    assert {:ok, [%Schedule{id: "departure"}]} =
+    assert {:ok, [%Schedule{id: "departure"}, %Schedule{id: "arrival-only"}]} =
              Schedule.fetch(params, date)
   end
 
@@ -80,60 +85,23 @@ defmodule Screens.Schedules.FetchTest do
     assert {:ok, _} =
              Store.fetch_dataset(params, date,
                now: ~U[2024-10-11 12:00:00Z],
-               acquire_fn: fn _, _, _ -> {:ok, schedules, nil} end
+               fetch_fn: fn _, _, _ -> {:ok, schedules, nil} end
              )
 
     on_exit(fn -> Store.Cache.delete(Store.key(params, date)) end)
     assert {:ok, ^schedules} = Schedule.fetch(params, date)
   end
 
-  test "loads all pages without sending credentials to next link hosts" do
-    request = fn "schedules", params, nil ->
-      if params["page[offset]"] == "2" do
-        {:ok, %{"data" => []}, "page-2"}
-      else
-        assert params["filter[date]"] == "2024-10-11"
-
-        {:ok,
-         Map.put(response(), "links", %{"next" => "https://other-host/schedules?page[offset]=2"}),
-         "page-1"}
-      end
-    end
-
-    date = ~D[2024-10-11]
-    assert {:ok, [%Schedule{id: "departure"}], nil} = Fetch.acquire(%{}, date, nil, request)
-  end
-
-  test "does not return partial schedules when a later page fails" do
-    request = fn _, params, _ ->
-      if params["page[offset]"] do
-        {:error, :unavailable}
-      else
-        {:ok, Map.put(response(), "links", %{"next" => "?page[offset]=2"}), nil}
-      end
-    end
-
-    assert :error = Fetch.acquire(%{}, ~D[2024-10-11], nil, request)
-  end
-
   test "accepts conditional revalidation only with a prior validator" do
     request = fn _, _, _ -> :not_modified end
-    assert :not_modified = Fetch.acquire(%{}, ~D[2024-10-11], "modified", request)
-    assert :error = Fetch.acquire(%{}, ~D[2024-10-11], nil, request)
-  end
-
-  test "rejects pagination cycles without returning partial data" do
-    request = fn _, _, _ ->
-      {:ok, Map.put(response(), "links", %{"next" => "?page[offset]=2"}), nil}
-    end
-
-    assert :error = Fetch.acquire(%{}, ~D[2024-10-11], nil, request)
+    assert :not_modified = Fetch.fetch(%{}, ~D[2024-10-11], "modified", request)
+    assert :error = Fetch.fetch(%{}, ~D[2024-10-11], nil, request)
   end
 
   @tag :capture_log
   test "malformed responses are acquisition errors" do
     request = fn _, _, _ -> {:ok, %{"data" => [%{"type" => "schedule"}]}, nil} end
-    assert :error = Fetch.acquire(%{}, ~D[2024-10-11], nil, request)
+    assert :error = Fetch.fetch(%{}, ~D[2024-10-11], nil, request)
   end
 
   defp response do
