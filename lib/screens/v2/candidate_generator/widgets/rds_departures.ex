@@ -168,7 +168,14 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDepartures do
        section
      else
        section
-       |> put_in([Access.key(:header), Access.key(:title)], mode_to_header_title(mode))
+       |> put_in(
+         [Access.key(:header), Access.key(:title)],
+         if mode == mode_to_check do
+           mode_to_header_title(mode)
+         else
+           ""
+         end
+       )
      end}
   end
 
@@ -180,7 +187,7 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDepartures do
       |> Enum.find_index(&(&1.alert.id == alert_id))
       |> case do
         nil ->
-          states ++ state_to_add
+          states ++ [state_to_add]
 
         index ->
           List.update_at(states, index, fn state ->
