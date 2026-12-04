@@ -45,7 +45,8 @@ defmodule Screens.Schedules.Store do
     use Nebulex.Cache, otp_app: :screens, adapter: Nebulex.Adapters.Local
   end
 
-  @doc "Canonical key: explicit service date plus request parameters."
+  # Canonical key: explicit service date plus request parameters. Public for tests only.
+  @doc false
   @spec key(map(), Date.t()) :: key()
   def key(params, %Date{} = service_date) do
     params =
