@@ -366,6 +366,57 @@ defmodule ScreensWeb.V2.Audio.DeparturesViewTest do
       assert render(assigns) =~
                "The following, Needham Line, train to, South Station; is cancelled"
     end
+
+    test "reads departures over an hour away properly" do
+      assigns = %{
+        order: 0,
+        sections: [
+          %{
+            type: :normal_section,
+            header: nil,
+            departure_groups: [
+              normal: %{
+                type: :departure_row,
+                times_with_crowding: [
+                  %{
+                    id: "test1",
+                    time: %{type: :minutes, minutes: 60},
+                    crowding: nil
+                  },
+                  %{
+                    id: "test2",
+                    time: %{type: :minutes, minutes: 65},
+                    crowding: nil
+                  },
+                  %{
+                    id: "test3",
+                    time: %{type: :minutes, minutes: 179},
+                    crowding: nil
+                  }
+                ],
+                route: %{
+                  id: "Green-B",
+                  vehicle_type: :train,
+                  track_number: nil,
+                  route_text: "Green Line B"
+                },
+                headsign: %{headsigns: ["Boston College", "Boston Col"], variation: nil}
+              }
+            ],
+            wayfinding_readout: nil
+          }
+        ]
+      }
+
+      assert render(assigns) =~
+               "The next, Green Line B, train to, Boston College; arrives in, 60, minutes"
+
+      assert render(assigns) =~
+               "The following, Green Line B, train to, Boston College; arrives in, 1, hour, and, 5, minutes"
+
+      assert render(assigns) =~
+               "The following, Green Line B, train to, Boston College; arrives in, 2, hours, and, 59, minutes"
+    end
   end
 
   ## helpers
