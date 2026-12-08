@@ -11,13 +11,11 @@ import AppInHandIcon from "Images/app-in-hand.svg";
 import ElevatorAlertIcon from "Images/isa-alert-badge.svg";
 import InaccessibleAlertIcon from "Images/isa-inaccessible-badge.svg";
 import NormalServiceIcon from "Images/normal-service.svg";
-import DavisElevatorIcon from "Images/entrance.svg";
-import ElevatorIcon from "Images/isa.svg";
 
 const className = (elementName: string | null = null) =>
   `elevator-status${elementName ? `__${elementName}` : ""}`;
 
-type ElevatorStatus = "ok" | "alert" | "inaccessible" | "davis_ok";
+type ElevatorStatus = "ok" | "alert" | "inaccessible";
 
 type Props = {
   status: ElevatorStatus;
@@ -37,17 +35,6 @@ const StatusIcon: ComponentType<{ status: ElevatorStatus }> = ({ status }) => {
       return <InaccessibleAlertIcon width={300} height={160} />;
     case "ok":
       return <NormalServiceIcon width={160} height={160} fill="#00803b" />;
-    case "davis_ok":
-      return (
-        <div>
-          <ElevatorIcon width={160} height={160} />
-          <DavisElevatorIcon
-            width={160}
-            height={160}
-            style={{ marginLeft: "16px" }}
-          />
-        </div>
-      );
   }
 };
 
