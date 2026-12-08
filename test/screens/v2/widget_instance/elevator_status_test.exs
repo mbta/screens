@@ -512,4 +512,26 @@ defmodule Screens.V2.WidgetInstance.ElevatorStatusTest do
              }) == expected
     end
   end
+
+  describe "Davis Square elevator status special case" do
+    test "no closures at davis" do
+      assert %{status: :davis_ok} =
+               Widget.serialize(%Widget{
+                 closures: [],
+                 home_station_has_elevators?: true,
+                 home_station_id: "place-davis"
+               })
+    end
+
+    test "closures at davis" do
+      closures = [build_closure([stop: %Stop{id: "place-davis"}], redundancy: :nearby)]
+
+      assert %{status: :ok} =
+               Widget.serialize(%Widget{
+                 closures: closures,
+                 home_station_has_elevators?: true,
+                 home_station_id: "place-davis"
+               })
+    end
+  end
 end
