@@ -59,6 +59,14 @@
       // Give individual free text lines the same "gap" as the flex container.
       margin-top: 16px;
     }
+
+    .free-text {
+      .free-text__line-container {
+        .free-text__line {
+          margin-left:0px;
+        }
+      }
+    }
   }
 
   &__cta {
