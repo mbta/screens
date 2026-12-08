@@ -12,7 +12,10 @@ module.exports = {
   preset: "ts-jest",
   errorOnDeprecated: true,
   resetMocks: true,
-  moduleNameMapper: pathsToModuleNameMapper(compilerOptions.paths, {
-    prefix: "<rootDir>/",
-  }),
+  moduleNameMapper: {
+    "\\.svg$": "<rootDir>/tests/__mocks__/svg.tsx",
+    ...pathsToModuleNameMapper(compilerOptions.paths, {
+      prefix: "<rootDir>/",
+    }),
+  },
 };
