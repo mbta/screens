@@ -120,6 +120,11 @@ updates:
         patterns:
           - "stylelint"
           - "stylelint-*"
+      npm-testing-library:
+        update-types:
+          - "major"
+        patterns:
+          - "@testing-library/*"
       npm-webpack:
         update-types:
           - "major"

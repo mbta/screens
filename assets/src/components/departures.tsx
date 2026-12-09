@@ -38,18 +38,37 @@ const Departures: ComponentType<Departures> = ({ sections }) => {
     [initialSections],
   );
 
-  // Iteratively trim sections until the container doesn't overflow.
+  // Iteratively trim sections, including when children change size after mount.
   useLayoutEffect(() => {
-    if (ref.current && hasOverflowY(ref.current)) {
-      const newSections = trimSections(departureSections);
-
-      if (departureSections !== newSections) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setDepartureSections(newSections);
-      } else {
-        report("warning", "layout failed: departures will overflow");
-      }
+    const container = ref.current;
+    if (!container) {
+      return;
     }
+
+    const trimOverflow = () => {
+      if (hasOverflowY(container)) {
+        const newSections = trimSections(departureSections);
+
+        if (departureSections !== newSections) {
+          setDepartureSections(newSections);
+        } else {
+          report("warning", "layout failed: departures will overflow");
+        }
+      }
+    };
+
+    trimOverflow();
+
+    // The container has a fixed height, observe its sections to catch content resizing
+    // that could push departure rows off the end of the screen (e.g. when a header image
+    // finishes loading after useLayoutEffect has run).
+    const observer = new ResizeObserver(trimOverflow);
+    observer.observe(container);
+    for (const section of container.children) {
+      observer.observe(section);
+    }
+
+    return () => observer.disconnect();
   }, [departureSections]);
 
   return (
