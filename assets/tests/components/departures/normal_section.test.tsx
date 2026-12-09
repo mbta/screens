@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test } from "@jest/globals";
 import { render, screen } from "@testing-library/react";
 
 import {
@@ -10,11 +10,6 @@ import {
 import type DepartureRow from "Components/departures/departure_row";
 import { MIN_LATER_DEPARTURES } from "Components/departures/later_departures";
 import { departureRow } from "./factories";
-
-jest.mock("Util/dataset", () => ({
-  fetchDatasetValue: () => "10",
-  getDatasetValue: () => undefined,
-}));
 
 /**
  * Builds a departure row with a destination based on the provided `id`.

@@ -19,11 +19,6 @@ import {
 } from "./departures/factories";
 import type { Section } from "Components/departures/section";
 
-jest.mock("Util/dataset", () => ({
-  getDatasetValue: () => undefined,
-  fetchDatasetValue: () => "15",
-}));
-
 jest.mock("Util/sentry", () => ({
   report: jest.fn(),
 }));
