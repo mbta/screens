@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { describe, expect, jest, test } from "@jest/globals";
-import { render, RenderResult, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 import {
   NormalSection,
@@ -39,13 +39,15 @@ const buildDepartureRow = (
 /**
  * Renders a folded departure section with configurable later-departure rows.
  *
+ * **This helper has side effects from rendering `NormalSection` to the screen**
+ *
  * @param includeLater Whether later departures are included in the section.
  * @param laterCount Number of below-fold departure rows to add.
  */
-const renderSection = (
+const renderNormalSection = (
   includeLater: boolean,
   laterCount: number,
-): RenderResult => {
+): void => {
   const section: FoldedSection = {
     type: "folded_section",
     grouping_type: "time",
@@ -63,7 +65,7 @@ const renderSection = (
       ),
     },
   };
-  return render(<NormalSection {...section} />);
+  render(<NormalSection {...section} />);
 };
 
 describe("NormalSection", () => {
@@ -71,7 +73,7 @@ describe("NormalSection", () => {
     test.each([...Array(MIN_LATER_DEPARTURES).keys()])(
       `does not render Later Departures with %i below-fold rows (fewer than ${MIN_LATER_DEPARTURES})`,
       (count) => {
-        renderSection(true, count);
+        renderNormalSection(true, count);
 
         expect(screen.getByText("Destination above")).toBeInTheDocument();
         expect(
@@ -84,7 +86,7 @@ describe("NormalSection", () => {
     );
 
     test("does not render Later Departures when disabled, even at the threshold", () => {
-      renderSection(false, MIN_LATER_DEPARTURES);
+      renderNormalSection(false, MIN_LATER_DEPARTURES);
 
       expect(screen.getByText("Destination above")).toBeInTheDocument();
       expect(
@@ -96,7 +98,7 @@ describe("NormalSection", () => {
     test.each([MIN_LATER_DEPARTURES, MIN_LATER_DEPARTURES + 1])(
       "renders Later Departures with %i below-fold rows when enabled",
       (count) => {
-        renderSection(true, count);
+        renderNormalSection(true, count);
 
         expect(screen.getByText("Destination above")).toBeInTheDocument();
         expect(
