@@ -136,10 +136,10 @@ const Editor = () => {
 
   const commitConfig = () => {
     withInFlight(setIsLoading, async () => {
-      const changedIds = Array.from(changedIDs);
+      const upsertedIds = Array.from(changedIDs.union(newIDs));
       const deletedIds = Array.from(deletedIDs);
       const commitResponse = await commitScreenConfigChanges(
-        changedIds,
+        upsertedIds,
         deletedIds,
         localConfig,
       );
