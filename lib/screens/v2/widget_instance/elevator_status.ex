@@ -244,6 +244,24 @@ defmodule Screens.V2.WidgetInstance.ElevatorStatus do
     end
   end
 
+  # if reached: we're looking at a screen at place-davis and no elevators there are disabled
+  defp all_working_at_davis("place-davis", closures) do
+    if not Enum.any?(closures, fn %Closure{facility: %Facility{stop: %Stop{id: id}}} ->
+         id == "place-davis"
+       end) do
+      %Serialized{
+        status: :davis_ok,
+        header: "For elevator access, go to the College Ave entrance",
+        footer_lines: footer_lines([["Use \"11 College Ave\" in your mapping app of choice"]]),
+        qr_code_url: "https://www.google.com/maps/place/11+College+Ave,+Somerville,+MA+02144"
+      }
+    end
+  end
+
+  defp all_working_at_davis(_stat, _clos) do
+    nil
+  end
+
   # if reached: no elevators (except with nearby redundancy) are closed at the home station
   defp closed_elsewhere_without_in_station_backups(closures, relevant_ids, closed_ids) do
     case closures
@@ -306,28 +324,6 @@ defmodule Screens.V2.WidgetInstance.ElevatorStatus do
         qr_code_url: "https://#{@elevators_url}"
       }
     end
-  end
-
-  defp all_working_at_davis("place-davis", closures) do
-    closures_here =
-      Enum.filter(closures, fn %Closure{facility: %Facility{stop: %Stop{id: id}}} ->
-        id == "place-davis"
-      end)
-
-    if closures_here |> Enum.count() > 0 do
-      nil
-    else
-      %Serialized{
-        status: :davis_ok,
-        header: "For elevator access, go to the College Ave entrance",
-        footer_lines: footer_lines([["Use \"11 College Ave\" in your mapping app of choice"]]),
-        qr_code_url: "https://www.google.com/maps/place/11+College+Ave,+Somerville,+MA+02144"
-      }
-    end
-  end
-
-  defp all_working_at_davis(_stat, _clos) do
-    nil
   end
 
   # if reached: all closed elevators have nearby redundancy
