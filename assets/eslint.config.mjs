@@ -8,6 +8,9 @@ import jestPlugin from "eslint-plugin-jest";
 
 export default [
   {
+    ignores: ["coverage/"],
+  },
+  {
     languageOptions: {
       globals: globals.browser,
       parserOptions: {
