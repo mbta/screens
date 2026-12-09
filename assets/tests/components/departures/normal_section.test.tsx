@@ -1,12 +1,13 @@
 /** @jest-environment jsdom */
 
 import { describe, expect, jest, test } from "@jest/globals";
-import { render, screen } from "@testing-library/react";
+import { render, RenderResult, screen } from "@testing-library/react";
 
 import {
   NormalSection,
   type FoldedSection,
 } from "Components/departures/normal_section";
+import type DepartureRow from "Components/departures/departure_row";
 import { MIN_LATER_DEPARTURES } from "Components/departures/later_departures";
 import { departureRow } from "./factories";
 
@@ -15,7 +16,16 @@ jest.mock("Util/dataset", () => ({
   getDatasetValue: () => undefined,
 }));
 
-const buildDepartureRow = (id: string) => {
+/**
+ * Builds a departure row with a destination based on the provided `id`.
+ *
+ * The provided `id` will also be used in the headsign for the departure row.
+ *
+ * @param id Identifier used for the departure row and destination headsign.
+ */
+const buildDepartureRow = (
+  id: string,
+): DepartureRow & { type: "departure_row" } => {
   const row = departureRow.build({
     id,
     headsign: { headsigns: [`Destination ${id}`] },
@@ -31,9 +41,11 @@ const buildDepartureRow = (id: string) => {
  *
  * @param includeLater Whether later departures are included in the section.
  * @param laterCount Number of below-fold departure rows to add.
- * @returns The rendered section.
  */
-const renderSection = (includeLater: boolean, laterCount: number) => {
+const renderSection = (
+  includeLater: boolean,
+  laterCount: number,
+): RenderResult => {
   const section: FoldedSection = {
     type: "folded_section",
     grouping_type: "time",
