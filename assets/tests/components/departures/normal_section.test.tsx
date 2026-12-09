@@ -8,37 +8,23 @@ import {
   type FoldedSection,
 } from "Components/departures/normal_section";
 import { MIN_LATER_DEPARTURES } from "Components/departures/later_departures";
-import type DepartureRow from "Components/departures/departure_row";
+import { departureRow } from "./factories";
 
 jest.mock("Util/dataset", () => ({
   fetchDatasetValue: () => "10",
   getDatasetValue: () => undefined,
 }));
 
-/**
- * Builds a departure row with a route and destination based on its ID.
- *
- * @param id Identifier used for the row, route, and destination.
- * @returns A bus departure row.
- */
-const departureRow = (id: string): DepartureRow => ({
-  id,
-  route: { type: "text", color: "yellow", text: id },
-  headsign: { headsigns: [`Destination ${id}`] },
-  times_with_crowding: [
-    {
-      id: `time-${id}`,
-      time: { type: "minutes", minutes: 5 },
-      time_in_epoch: 1_798_761_900,
-      is_live: false,
-      crowding: null,
-    },
-  ],
-  direction_id: 0,
-  is_first_trip: false,
-  isBeforeDirectionSplit: false,
-  enableTimePaging: true,
-});
+const buildDepartureRow = (id: string) => {
+  const row = departureRow.build({
+    id,
+    headsign: { headsigns: [`Destination ${id}`] },
+  });
+  if (row.type !== "departure_row") {
+    throw new Error("Expected departure row from factory");
+  }
+  return row;
+};
 
 /**
  * Renders a folded departure section with configurable later-departure rows.
@@ -59,9 +45,9 @@ const renderSection = (includeLater: boolean, laterCount: number) => {
       wayfinding_information: null,
     },
     rows: {
-      aboveFold: [{ ...departureRow("above"), type: "departure_row" }],
+      aboveFold: [buildDepartureRow("above")],
       belowFold: [...Array(laterCount).keys()].map((index) =>
-        departureRow(`later-${index}`),
+        buildDepartureRow(`later-${index}`),
       ),
     },
   };
