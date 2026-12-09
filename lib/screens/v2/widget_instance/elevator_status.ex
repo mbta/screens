@@ -139,6 +139,7 @@ defmodule Screens.V2.WidgetInstance.ElevatorStatus do
         fn ->
           closed_here_without_nearby_backups(closures, home_station_id, closed_elevator_ids)
         end,
+        fn -> all_working_at_davis(home_station_id, closures) end,
         fn ->
           closed_elsewhere_without_in_station_backups(
             closures,
@@ -241,6 +242,24 @@ defmodule Screens.V2.WidgetInstance.ElevatorStatus do
           alert_ids: Enum.map(closures_here, fn %Closure{alert: %Alert{id: id}} -> id end)
         }
     end
+  end
+
+  # if reached: we're looking at a screen at place-davis and no elevators there are disabled
+  defp all_working_at_davis("place-davis", closures) do
+    if not Enum.any?(closures, fn %Closure{facility: %Facility{stop: %Stop{id: id}}} ->
+         id == "place-davis"
+       end) do
+      %Serialized{
+        status: :davis_ok,
+        header: "For elevator access, go to the College Ave entrance",
+        footer_lines: footer_lines([["Use \"11 College Ave\" in your mapping app of choice"]]),
+        qr_code_url: "https://www.google.com/maps/place/11+College+Ave,+Somerville,+MA+02144"
+      }
+    end
+  end
+
+  defp all_working_at_davis(_stat, _clos) do
+    nil
   end
 
   # if reached: no elevators (except with nearby redundancy) are closed at the home station
