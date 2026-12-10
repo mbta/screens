@@ -75,6 +75,28 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       )
     end
 
+    defp build_departure(id, route, departure_time, headsign \\ "Ruggles") do
+      %Departure{
+        prediction: %Prediction{
+          id: id,
+          departure_time: departure_time,
+          route: route,
+          trip: %Trip{headsign: headsign, direction_id: 1},
+          stop: %Stop{}
+        }
+      }
+    end
+
+    defp bus_section(rows, grouping_type \\ :time) do
+      %NormalSection{
+        rows: rows,
+        layout: %Layout{},
+        header: %Header{title: "Section Header"},
+        grouping_type: grouping_type,
+        mode: :bus
+      }
+    end
+
     test "returns serialized normal_section", %{bus_shelter_screen: bus_shelter_screen, now: now} do
       section = %NormalSection{rows: [], layout: %Layout{}, header: %Header{}}
 
@@ -1027,6 +1049,313 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                ]
              } =
                Departures.serialize_section(section, dup_screen, now, false)
+    end
+
+    test "does not group bus departures with the same pill, but different headsigns", %{
+      bus_shelter_screen: bus_shelter_screen,
+      now: now
+    } do
+      route = route(id: "57", type: :bus)
+      time = ~U[2020-01-01T00:01:10Z]
+
+      rows = [
+        build_departure(nil, route, time, "Watertown Yard"),
+        build_departure(nil, route, time, "Watertown Yard via Union Square Allston")
+      ]
+
+      section = bus_section(rows)
+
+      assert %{
+               type: :normal_section,
+               rows: [
+                 %{
+                   headsign: %{headsigns: ["Watertown Yard"]},
+                   route: %{color: :yellow, text: "57", type: :text}
+                 },
+                 %{
+                   headsign: %{headsigns: ["Watertown Yard"]},
+                   route: %{color: :yellow, text: "57", type: :text}
+                 }
+               ]
+             } =
+               Departures.serialize_section(section, bus_shelter_screen, now, false)
+    end
+
+    test "groups only consecutive bus departures by pill and headsign",
+         %{bus_shelter_screen: screen, now: now} do
+      route_a = route(id: "15", type: :bus)
+      route_b = route(id: "44", type: :bus)
+
+      rows = [
+        build_departure("a1", route_a, DateTime.add(now, 1, :minute)),
+        build_departure("b1", route_b, DateTime.add(now, 1, :minute)),
+        build_departure("b2", route_b, DateTime.add(now, 1, :minute)),
+        build_departure("a2", route_a, DateTime.add(now, 3, :minute)),
+        build_departure("a3", route_a, DateTime.add(now, 5, :minute), "Nubian"),
+        build_departure("a4", route_a, DateTime.add(now, 6, :minute))
+      ]
+
+      section = bus_section(rows)
+
+      assert %{
+               rows: [
+                 %{
+                   route: %{color: :yellow, text: "15", type: :text},
+                   headsign: %{headsigns: ["Ruggles"]},
+                   times_with_crowding: [%{id: "a1"}]
+                 },
+                 %{
+                   route: %{color: :yellow, text: "44", type: :text},
+                   headsign: %{headsigns: ["Ruggles"]},
+                   times_with_crowding: [%{id: "b1"}, %{id: "b2"}]
+                 },
+                 %{
+                   route: %{text: "15"},
+                   headsign: %{headsigns: ["Ruggles"]},
+                   times_with_crowding: [%{id: "a2"}]
+                 },
+                 %{
+                   route: %{text: "15"},
+                   headsign: %{headsigns: ["Nubian"]},
+                   times_with_crowding: [%{id: "a3"}]
+                 },
+                 %{
+                   route: %{text: "15"},
+                   headsign: %{headsigns: ["Ruggles"]},
+                   times_with_crowding: [%{id: "a4"}]
+                 }
+               ]
+             } = Departures.serialize_section(section, screen, now)
+    end
+
+    test "preserves the order of interleaved bus departures",
+         %{bus_shelter_screen: screen, now: now} do
+      bus_22 = route(id: "22", type: :bus)
+      bus_29 = route(id: "29", type: :bus)
+      bus_44 = route(id: "44", type: :bus)
+      jackson_via = "Jackson Sq via Franklin Field"
+
+      # IDs take the form of ROUTE-DEPARTURE_TIME, where the initial list is not sorted
+      rows = [
+        build_departure("22-31", bus_22, DateTime.add(now, 31, :minute)),
+        build_departure("29-10", bus_29, DateTime.add(now, 10, :minute), jackson_via),
+        build_departure("22-2", bus_22, DateTime.add(now, 2, :minute)),
+        build_departure("44-21", bus_44, DateTime.add(now, 21, :minute), "Jackson Sq"),
+        build_departure("29-28", bus_29, DateTime.add(now, 28, :minute), jackson_via),
+        build_departure("22-28", bus_22, DateTime.add(now, 28 * 60 + 10))
+      ]
+
+      assert %{
+               rows: [
+                 %{route: %{text: "22"}, times_with_crowding: [%{id: "22-31"}]},
+                 %{route: %{text: "29"}, times_with_crowding: [%{id: "29-10"}]},
+                 %{route: %{text: "22"}, times_with_crowding: [%{id: "22-2"}]},
+                 %{route: %{text: "44"}, times_with_crowding: [%{id: "44-21"}]},
+                 %{route: %{text: "29"}, times_with_crowding: [%{id: "29-28"}]},
+                 %{route: %{text: "22"}, times_with_crowding: [%{id: "22-28"}]}
+               ]
+             } = Departures.serialize_section(bus_section(rows), screen, now)
+    end
+
+    test "serializes bus countdowns and absolute times in row order", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      bus_15 = route(id: "15", type: :bus)
+      bus_44 = route(id: "44", type: :bus)
+      bus_45 = route(id: "45", type: :bus)
+      trip = %Trip{headsign: "Ruggles", direction_id: 1}
+
+      scheduled = fn id, route, minutes ->
+        %Departure{
+          schedule: %Schedule{
+            id: id,
+            departure_time: DateTime.add(now, minutes, :minute),
+            route: route,
+            trip: trip,
+            stop: %Stop{}
+          }
+        }
+      end
+
+      rows = [
+        scheduled.("scheduled-15", bus_15, 1),
+        scheduled.("scheduled-44", bus_44, 2),
+        build_departure("countdown-15", bus_15, DateTime.add(now, 300)),
+        build_departure("now-15", bus_15, DateTime.add(now, 15)),
+        build_departure("countdown-45", bus_45, DateTime.add(now, 180)),
+        build_departure("later-15", bus_15, DateTime.add(now, 3600))
+      ]
+
+      section = bus_section(rows)
+
+      assert %{
+               type: :normal_section,
+               rows: [
+                 %{
+                   route: %{text: "15"},
+                   times_with_crowding: [%{id: "scheduled-15", time: %{type: :timestamp}}]
+                 },
+                 %{
+                   route: %{text: "44"},
+                   times_with_crowding: [%{id: "scheduled-44", time: %{type: :timestamp}}]
+                 },
+                 %{
+                   route: %{text: "15"},
+                   times_with_crowding: [
+                     %{id: "countdown-15", time: %{type: :minutes}},
+                     %{id: "now-15", time: %{type: :text}}
+                   ]
+                 },
+                 %{
+                   route: %{text: "45"},
+                   times_with_crowding: [%{id: "countdown-45", time: %{type: :minutes}}]
+                 },
+                 %{
+                   route: %{text: "15"},
+                   times_with_crowding: [%{id: "later-15", time: %{type: :minutes}}]
+                 }
+               ]
+             } = Departures.serialize_section(section, screen, now)
+    end
+
+    test "preserves bus departure, headway, special trip, and alert row order",
+         %{bus_shelter_screen: screen, now: now} do
+      bus_15 = route(id: "15", type: :bus)
+      bus_44 = route(id: "44", type: :bus)
+
+      headway = headway_row(route: bus_15, direction_id: 1, displayed_headsign: "Ruggles")
+
+      first_trip =
+        special_trip_row(
+          schedule_id: "first",
+          departure_time: DateTime.add(now, 7, :minute),
+          route: bus_15,
+          headsign: "Ruggles",
+          direction_id: 1,
+          special_trip_type: :first_trip
+        )
+
+      service_ended =
+        special_trip_row(
+          schedule_id: "ended",
+          departure_time: now,
+          route: bus_15,
+          headsign: "Ruggles",
+          direction_id: 1,
+          special_trip_type: :service_ended
+        )
+
+      alert =
+        alert_row(
+          alert_id: "alert",
+          effect: :stop_moved,
+          header: "Stop moved",
+          active_period: [{now, nil}],
+          informed_entity_ids: ["stop"],
+          route: bus_15,
+          direction_id: 1,
+          displayed_headsign: "Ruggles",
+          mode: :bus,
+          stop_id: "stop",
+          stop_name: "Test Stop"
+        )
+
+      section =
+        bus_section([
+          build_departure("a1", bus_15, DateTime.add(now, 1, :minute)),
+          build_departure("b1", bus_44, DateTime.add(now, 2, :minute)),
+          build_departure("a2", bus_15, DateTime.add(now, 2, :minute)),
+          headway,
+          build_departure("a3", bus_15, DateTime.add(now, 3, :minute)),
+          build_departure("a4", bus_15, DateTime.add(now, 4, :minute)),
+          first_trip,
+          build_departure("a5", bus_15, DateTime.add(now, 5, :minute)),
+          service_ended,
+          build_departure("a6", bus_15, DateTime.add(now, 6, :minute)),
+          alert
+        ])
+
+      assert %{
+               type: :normal_section,
+               rows: [
+                 %{
+                   route: %{text: "15"},
+                   headsign: %{headsigns: ["Ruggles"]},
+                   times_with_crowding: [%{id: "a1"}]
+                 },
+                 %{route: %{text: "44"}, times_with_crowding: [%{id: "b1"}]},
+                 %{
+                   route: %{text: "15"},
+                   headsign: %{headsigns: ["Ruggles"]},
+                   times_with_crowding: [%{id: "a2"}]
+                 },
+                 %{times_with_crowding: [%{time: %{type: :headway}}]},
+                 %{
+                   route: %{text: "15"},
+                   times_with_crowding: [%{id: "a3"}, %{id: "a4"}]
+                 },
+                 %{is_first_trip: true, times_with_crowding: [%{id: "first"}]},
+                 %{route: %{text: "15"}, times_with_crowding: [%{id: "a5"}]},
+                 %{times_with_crowding: [%{id: "ended", time: %{type: :overnight}}]},
+                 %{route: %{text: "15"}, times_with_crowding: [%{id: "a6"}]},
+                 %{type: :alert_row}
+               ]
+             } = Departures.serialize_section(section, screen, now)
+    end
+
+    test "preserves notices, untimed rows, alerts, and departures in row order",
+         %{bus_shelter_screen: screen, now: now} do
+      route = route(id: "15", type: :bus)
+
+      service_ended =
+        special_trip_row(
+          schedule_id: "ended",
+          departure_time: now,
+          route: route,
+          headsign: "Ruggles",
+          direction_id: 1,
+          special_trip_type: :service_ended
+        )
+
+      headway =
+        headway_row(route: route, direction_id: 1, displayed_headsign: "Ruggles")
+
+      notice = %FreeTextLine{icon: nil, text: ["Notice"]}
+
+      alert =
+        alert_row(
+          alert_id: "alert",
+          effect: :stop_moved,
+          header: "Stop moved",
+          active_period: [{now, nil}],
+          informed_entity_ids: ["stop"],
+          route: route,
+          direction_id: 1,
+          displayed_headsign: "Ruggles",
+          mode: :bus,
+          stop_id: "stop",
+          stop_name: "Test Stop"
+        )
+
+      section =
+        bus_section([
+          notice,
+          headway,
+          service_ended,
+          alert,
+          build_departure("a1", route, DateTime.add(now, 1, :minute))
+        ])
+
+      assert %{
+               rows: [
+                 %{type: :notice_row},
+                 %{times_with_crowding: [%{time: %{type: :headway}}]},
+                 %{times_with_crowding: [%{time: %{type: :overnight}}]},
+                 %{type: :alert_row},
+                 %{times_with_crowding: [%{id: "a1"}]}
+               ]
+             } = Departures.serialize_section(section, screen, now)
     end
   end
 
