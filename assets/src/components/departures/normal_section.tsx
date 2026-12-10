@@ -26,6 +26,7 @@ export type NormalSection = {
   header: Header;
   grouping_type: GroupingType;
   rows: Row[];
+  // TODO(dept_group): remove undefined once we've rolled out departure grouping fully
   mode: Mode | undefined;
 };
 
