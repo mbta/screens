@@ -26,7 +26,7 @@ export type NormalSection = {
   header: Header;
   grouping_type: GroupingType;
   rows: Row[];
-  mode: Mode;
+  mode: Mode | undefined;
 };
 
 export interface BaseFoldedSection {
