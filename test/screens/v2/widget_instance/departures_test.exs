@@ -824,7 +824,6 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
           route: route(id: "Green-E", line: "line-Green", type: :subway),
           direction_id: 0,
           displayed_headsign: "Green Line",
-          location: :inside,
           mode: :gl
         )
       ]
@@ -881,7 +880,6 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
           route: route(id: "Red", line: "line-Red", type: :subway),
           direction_id: nil,
           displayed_headsign: "Red Line",
-          location: :inside,
           stop_name: "Stop Name",
           mode: :rl
         )
@@ -924,7 +922,6 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
           route: route(id: "109", line: "line-bus", type: :bus),
           direction_id: nil,
           displayed_headsign: "109",
-          location: :inside,
           mode: :bus
         )
       ]

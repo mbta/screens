@@ -18,6 +18,7 @@ defmodule Screens.V2.RDSTest do
   alias ScreensConfig.Departures.{Mode, Params, Section}
 
   import Screens.Inject
+  import Screens.TestSupport.AlertLocationBuilder
   import Screens.TestSupport.InformedEntityBuilder
   import Screens.TestSupport.RouteBuilder
   import Mox
@@ -123,7 +124,7 @@ defmodule Screens.V2.RDSTest do
          destination_keys,
          direction_id,
          headsign,
-         location,
+         alert_location,
          routes,
          mode \\ :rl
        ) do
@@ -134,10 +135,10 @@ defmodule Screens.V2.RDSTest do
 
     %RDS.ImpactedByAlert{
       alert: alert,
+      alert_location: alert_location,
       destinations: destinations,
       direction_id: direction_id,
       displayed_headsign: headsign,
-      location: location,
       routes: routes,
       mode: mode
     }
@@ -1287,7 +1288,17 @@ defmodule Screens.V2.RDSTest do
       assert RDS.get(departures) == [
                {:ok,
                 [
-                  impacted_by_alert(alert, [{"sA", "l1", "hA"}], nil, "hA", :inside, [route_one]),
+                  impacted_by_alert(
+                    alert,
+                    [{"sA", "l1", "hA"}],
+                    nil,
+                    "hA",
+                    alert_location(
+                      location: :inside,
+                      affected_stops: [[%Screens.Stops.Stop{id: "sA"}]]
+                    ),
+                    [route_one]
+                  ),
                   no_service([{"sB", "l2", "hB"}], :subway),
                   no_service([{"sC", "l2", "hC"}], :subway)
                 ]}
@@ -1370,10 +1381,15 @@ defmodule Screens.V2.RDSTest do
                     [{"sB", "l2", "hB"}, {"sC", "l2", "hC"}],
                     0,
                     "Eastbound",
-                    :inside,
-                    [
-                      route_two
-                    ]
+                    alert_location(
+                      location: :inside,
+                      direction_id: 0,
+                      affected_stops: [
+                        [%Screens.Stops.Stop{id: "sB"}],
+                        [%Screens.Stops.Stop{id: "sC"}]
+                      ]
+                    ),
+                    [route_two]
                   ),
                   no_service([{"sA", "l1", "hA"}], :subway, 0, ["East", "West"])
                 ]}
@@ -1406,10 +1422,17 @@ defmodule Screens.V2.RDSTest do
       assert RDS.get(departures) == [
                {:ok,
                 [
-                  impacted_by_alert(alert, [{"sA", "l1", "hA"}], nil, "hA", :inside, [
-                    route(id: "r1", line_id: "l1", type: :subway),
-                    route(id: "r2", line_id: "l2", type: :subway)
-                  ]),
+                  impacted_by_alert(
+                    alert,
+                    [{"sA", "l1", "hA"}],
+                    nil,
+                    "hA",
+                    alert_location(location: :inside, affected_stops: [[]]),
+                    [
+                      route(id: "r1", line_id: "l1", type: :subway),
+                      route(id: "r2", line_id: "l2", type: :subway)
+                    ]
+                  ),
                   no_service([{"sB", "l2", "hB"}], :subway),
                   no_service([{"sC", "l2", "hC"}], :subway)
                 ]}
@@ -1468,17 +1491,28 @@ defmodule Screens.V2.RDSTest do
       assert RDS.get(departures) == [
                {:ok,
                 [
-                  impacted_by_alert(alert, [{"sB", "l2", "hB"}], nil, "hB", :inside, [
-                    route(id: "r1", line_id: "l1", type: :subway),
-                    route(id: "r2", line_id: "l2", type: :subway)
-                  ]),
+                  impacted_by_alert(
+                    alert,
+                    [{"sB", "l2", "hB"}],
+                    0,
+                    "hB",
+                    alert_location(
+                      location: :inside,
+                      direction_id: 0,
+                      affected_stops: [[%Screens.Stops.Stop{id: "sB"}]]
+                    ),
+                    [
+                      route(id: "r1", line_id: "l1", type: :subway),
+                      route(id: "r2", line_id: "l2", type: :subway)
+                    ]
+                  ),
                   no_service([{"sA", "l1", "hA"}], :subway),
                   no_service([{"sC", "l2", "hC"}], :subway)
                 ]}
              ]
     end
 
-    test "creates ImpactedByAlert for destination affected by alert on route type" do
+    test "creates ImpactedByAlert for destination affected by alert on route type, multiple lines" do
       stop_ids = ~w[s0 s1]
       now = ~U[2024-10-11 10:44:00Z]
 
@@ -1507,10 +1541,43 @@ defmodule Screens.V2.RDSTest do
                 [
                   impacted_by_alert(
                     alert,
-                    [{"sA", "l1", "hA"}, {"sB", "l2", "hB"}, {"sC", "l2", "hC"}],
+                    [{"sA", "l1", "hA"}],
+                    nil,
+                    "hA",
+                    alert_location(
+                      location: :inside,
+                      affected_stops: [
+                        [
+                          %Screens.Stops.Stop{id: "sA"},
+                          %Screens.Stops.Stop{id: "otherX"}
+                        ]
+                      ]
+                    ),
+                    [
+                      route(id: "r1", line_id: "l1", type: :bus),
+                      route(id: "r2", line_id: "l2", type: :bus)
+                    ],
+                    :bus
+                  ),
+                  impacted_by_alert(
+                    alert,
+                    [{"sB", "l2", "hB"}, {"sC", "l2", "hC"}],
                     nil,
                     nil,
-                    :inside,
+                    alert_location(
+                      location: :inside,
+                      affected_stops: [
+                        [
+                          %Screens.Stops.Stop{id: "otherA"},
+                          %Screens.Stops.Stop{id: "sB"},
+                          %Screens.Stops.Stop{id: "otherY"}
+                        ],
+                        [
+                          %Screens.Stops.Stop{id: "sC"},
+                          %Screens.Stops.Stop{id: "otherZ"}
+                        ]
+                      ]
+                    ),
                     [
                       route(id: "r1", line_id: "l1", type: :bus),
                       route(id: "r2", line_id: "l2", type: :bus)
@@ -1617,7 +1684,11 @@ defmodule Screens.V2.RDSTest do
                     [{"sB", "l2", "hB"}, {"sC", "l2", "hC"}],
                     nil,
                     nil,
-                    :inside,
+                    alert_location(
+                      location: :inside,
+                      affected_stops: [[], []],
+                      direction_id: nil
+                    ),
                     [
                       route(id: "r1", line_id: "l1", type: :subway),
                       route(id: "r2", line_id: "l2", type: :subway)

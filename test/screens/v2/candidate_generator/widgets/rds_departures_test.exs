@@ -14,6 +14,8 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDeparturesTest do
   alias ScreensConfig.Departures.{Header, Layout, Params, Section}
   alias ScreensConfig.Screen
 
+  import Screens.TestSupport.AlertLocationBuilder
+
   @alert %Alert{id: "alert-1"}
 
   defp build_screen(app_id) do
@@ -40,7 +42,12 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDeparturesTest do
       alert: @alert,
       direction_id: direction_id,
       displayed_headsign: displayed_headsign,
-      location: :inside,
+      alert_location:
+        alert_location(
+          location: :inside,
+          affected_stops: [],
+          direction_id: nil
+        ),
       routes: [%Route{id: route_id}],
       destinations: [{%Stop{id: "s1"}, %Line{id: "l1"}, displayed_headsign}],
       mode: mode

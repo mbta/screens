@@ -93,7 +93,7 @@ defmodule Screens.V2.LocalizedAlert do
       MapSet.disjoint?(not_informed, informed_stop_ids)
   end
 
-  @spec location(t()) :: AlertLocation.t()
+  @spec location(t()) :: AlertLocation.location()
   def location(%{alert: alert, location_context: location_context}, is_terminal_station \\ false) do
     AlertLocation.location_from_context(alert, location_context, is_terminal_station)
   end

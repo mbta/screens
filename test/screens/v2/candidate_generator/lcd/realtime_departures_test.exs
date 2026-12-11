@@ -24,8 +24,10 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
   alias ScreensConfig.Screen
   alias ScreensConfig.Screen.{BusShelter, PreFare}
 
-  import Screens.TestSupport.RouteBuilder
+  import Screens.TestSupport.AlertLocationBuilder
   import Screens.TestSupport.NormalSectionRowBuilder
+  import Screens.TestSupport.RouteBuilder
+
   import Screens.Inject
   import Mox
   setup :verify_on_exit!
@@ -119,13 +121,20 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
     }
   end
 
-  defp impacted_by_alert(alert, destinations, direction_id, displayed_headsign, location, routes) do
+  defp impacted_by_alert(
+         alert,
+         destinations,
+         direction_id,
+         displayed_headsign,
+         alert_location,
+         routes
+       ) do
     %RDS.ImpactedByAlert{
       alert: alert,
+      alert_location: alert_location,
       destinations: destinations,
       direction_id: direction_id,
       displayed_headsign: displayed_headsign,
-      location: location,
       routes: routes
     }
   end
@@ -515,7 +524,14 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
         [
           {:ok,
            [
-             impacted_by_alert(%Alert{}, [], 0, "Filtered Alert", :here, [])
+             impacted_by_alert(
+               %Alert{},
+               [],
+               0,
+               "Filtered Alert",
+               alert_location(location: :here, affected_stops: [], direction_id: nil),
+               []
+             )
            ]}
         ]
       end)
@@ -551,7 +567,7 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
                [destination_one],
                0,
                nil,
-               :inside,
+               alert_location(location: :inside, affected_stops: [], direction_id: nil),
                [expected_route]
              )
            ]},
@@ -562,7 +578,7 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
                [destination_two],
                0,
                "Combined Alert",
-               :inside,
+               alert_location(location: :inside, affected_stops: [], direction_id: nil),
                [expected_route]
              )
            ]}
