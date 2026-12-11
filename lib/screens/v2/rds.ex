@@ -142,11 +142,11 @@ defmodule Screens.V2.RDS do
             destinations: [Screens.V2.RDS.destination()],
             direction_id: Trip.direction() | nil,
             displayed_headsign: String.t(),
-            location: :inside,
+            alert_location: AlertLocation.t(),
             mode: Mode.t() | nil,
             routes: [Route.t()]
           }
-    defstruct ~w[alert destinations direction_id displayed_headsign location mode routes]a
+    defstruct ~w[alert alert_location destinations direction_id displayed_headsign mode routes]a
   end
 
   @alert injected(Alert)
@@ -384,17 +384,19 @@ defmodule Screens.V2.RDS do
         %Countdowns{destinations: [destination], departures: presented_departures}
 
       impacted_by_alert? ->
-        {alert, location} = Map.get(destination_alerts, destination)
+        {alert,
+         %AlertLocation{location: location, direction_id: pattern_direction_id} = alert_location} =
+          Map.get(destination_alerts, destination)
 
         if supports_alert?(alert, location, mode) do
           routes_for_alert = AlertLocation.routes_for_alert(alert, routes_for_section)
 
           %ImpactedByAlert{
             alert: alert,
+            alert_location: alert_location,
             destinations: [destination],
             displayed_headsign: headsign,
-            direction_id: direction_id,
-            location: location,
+            direction_id: pattern_direction_id || direction_id,
             mode: mode,
             routes:
               if routes_for_alert == [] do
@@ -521,7 +523,7 @@ defmodule Screens.V2.RDS do
         [state] ->
           [state]
 
-        [%ImpactedByAlert{alert: alert, location: location, mode: mode} | _] = states ->
+        [%ImpactedByAlert{alert: alert, mode: mode} | _] = states ->
           {state_destinations, routes, direction_id} =
             get_combined_destinations_routes_direction_ids(states)
 
@@ -530,9 +532,15 @@ defmodule Screens.V2.RDS do
             |> List.first()
             |> Route.normalized_direction_names()
 
+          combined_alert_location =
+            states
+            |> Enum.map(& &1.alert_location)
+            |> AlertLocation.combine_alert_locations(direction_id)
+
           [
             %ImpactedByAlert{
               alert: alert,
+              alert_location: combined_alert_location,
               destinations: state_destinations,
               direction_id: direction_id,
               displayed_headsign:
@@ -542,7 +550,6 @@ defmodule Screens.V2.RDS do
                   direction_id,
                   mode != :bus
                 ),
-              location: location,
               mode: mode,
               routes: routes
             }
@@ -837,10 +844,10 @@ defmodule Screens.V2.RDS do
           alert_and_location =
             alerts
             |> Enum.map(
-              &{&1, AlertLocation.location_from_route_pattern(&1, pattern, home_stop, mode)}
+              &{&1, AlertLocation.alert_location_from_route_pattern(&1, pattern, home_stop, mode)}
             )
             |> Enum.reject(fn
-              {_alert, location} ->
+              {_alert, %AlertLocation{location: location}} ->
                 location == :elsewhere or location == :boundary_upstream or
                   location == :upstream
             end)
@@ -881,7 +888,7 @@ defmodule Screens.V2.RDS do
     end
   end
 
-  @spec supports_alert?(Alert.t(), AlertLocation.t(), Mode.t()) :: boolean()
+  @spec supports_alert?(Alert.t(), AlertLocation.location(), Mode.t()) :: boolean()
   # To be removed once we start supporting all effects, locations and modes we want
   # Right now is just a filter as we build out support for all types of alerts
   defp supports_alert?(%Alert{effect: effect}, location, mode)
@@ -891,7 +898,7 @@ defmodule Screens.V2.RDS do
   defp supports_alert?(%Alert{effect: effect}, location, mode)
        when effect in [:suspension, :shuttle],
        do:
-         Mode.to_route_type(mode) in [:subway, :light_rail] and
+         Mode.to_route_type(mode) in [:subway, :light_rail, :rail] and
            (location == :inside or location == :boundary_downstream)
 
   defp supports_alert?(%Alert{effect: effect}, location, mode)

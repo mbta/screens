@@ -362,20 +362,20 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDepartures do
     Enum.flat_map(alert_states, fn
       %ImpactedByAlert{
         alert: alert,
+        alert_location: alert_location,
         destinations: [{home_stop, _line, _headsign} | _],
         direction_id: direction_id,
         displayed_headsign: displayed_headsign,
-        location: location,
         mode: mode,
         routes: routes
       } ->
         [
           %AlertRow{
             alert: alert,
+            alert_location: alert_location,
             direction_id: direction_id,
             displayed_headsign: displayed_headsign,
             home_stop: home_stop,
-            location: location,
             mode: mode,
             routes: routes
           }

@@ -54,6 +54,14 @@ defmodule Screens.Alerts.Endpoints do
     end
   end
 
+  @spec get_endpoints_from_stops([[Stop.t()]], Route.id(), Trip.direction() | nil) ::
+          endpoints() | nil
+  def get_endpoints_from_stops(stop_lists, route_id, direction_id) do
+    stop_lists
+    |> Enum.map(fn stops -> Enum.map(stops, fn stop -> {stop.id, {stop.name, stop.name}} end) end)
+    |> to_endpoints(direction_names_for_route(route_id, direction_id))
+  end
+
   # Given a list of lists of affected stops, converts them to a single
   # endpoint stop-range. If there is an unambiguous first stop in that
   # range, then it returns that as the first stop; ditto for the last
@@ -98,9 +106,22 @@ defmodule Screens.Alerts.Endpoints do
 
   @spec direction_names_for_route(Route.id(), direction_id_t()) :: direction_name_map_t()
   defp direction_names_for_route(route_id, direction_id) do
-    Utils.route_directions()
-    |> Map.get(route_id)
+    if rail_or_ferry?(route_id) do
+      ["Outbound", "Inbound"]
+    else
+      Utils.route_directions()
+      |> Map.get(route_id)
+    end
     |> to_forward_backward_direction_map(direction_id)
+  end
+
+  defp rail_or_ferry?(route_id) do
+    case route_id do
+      "CR" <> _ -> true
+      "CapeFlyer" -> true
+      "Boat" <> _ -> true
+      _ -> false
+    end
   end
 
   # Given an alert, returns the affected direction ID, if there is one

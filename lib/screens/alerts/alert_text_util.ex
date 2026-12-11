@@ -4,6 +4,7 @@ defmodule Screens.Alerts.AlertTextUtil do
   """
 
   alias Screens.Alerts.Alert
+  alias Screens.Alerts.AlertLocation
   alias Screens.Alerts.KenmoreAlertHelper
   alias Screens.Routes.Route
   alias Screens.Stops.Stop
@@ -44,8 +45,8 @@ defmodule Screens.Alerts.AlertTextUtil do
   def alert_row_text(
         %NormalSection.AlertRow{
           alert: %Alert{effect: effect, header: header},
+          alert_location: %AlertLocation{location: location},
           displayed_headsign: headsign,
-          location: location,
           mode: mode
         },
         _now
@@ -93,10 +94,15 @@ defmodule Screens.Alerts.AlertTextUtil do
               effect: effect,
               informed_entities: informed_entities
             } = alert,
+          alert_location: %AlertLocation{
+            affected_stops: affected_stops,
+            location: location,
+            direction_id: pattern_direction_id
+          },
           displayed_headsign: headsign,
-          location: location,
-          routes: [%Route{id: representative_route_id} = representative_route | _] = routes,
-          home_stop: %Stop{id: stop_id}
+          home_stop: %Stop{id: stop_id},
+          mode: mode,
+          routes: [%Route{id: representative_route_id} = representative_route | _] = routes
         },
         now
       )
@@ -122,7 +128,7 @@ defmodule Screens.Alerts.AlertTextUtil do
             if match?("Green" <> _, representative_route.id) do
               "Green Line"
             else
-              "#{representative_route.id} Line"
+              representative_route.long_name
             end
           end
       end
@@ -152,14 +158,22 @@ defmodule Screens.Alerts.AlertTextUtil do
       end
 
     {{min_full_name, _min_abbr_name}, {max_full_name, _max_abbr_name}} =
-      Screens.Alerts.Endpoints.get_endpoints(
-        informed_entities,
-        if match?("Green" <> _, representative_route_id) do
-          "Green"
-        else
-          representative_route_id
-        end
-      )
+      if mode in [:cr, :ferry] do
+        Screens.Alerts.Endpoints.get_endpoints_from_stops(
+          affected_stops,
+          representative_route_id,
+          pattern_direction_id
+        )
+      else
+        Screens.Alerts.Endpoints.get_endpoints(
+          informed_entities,
+          if match?("Green" <> _, representative_route_id) do
+            "Green"
+          else
+            representative_route_id
+          end
+        )
+      end
 
     endpoint_text = [
       "from",
@@ -188,8 +202,8 @@ defmodule Screens.Alerts.AlertTextUtil do
   def alert_row_text(
         %NormalSection.AlertRow{
           alert: %Alert{effect: effect, header: header},
+          alert_location: %AlertLocation{location: location},
           displayed_headsign: headsign,
-          location: location,
           home_stop: %Stop{name: name}
         },
         _now
@@ -224,8 +238,8 @@ defmodule Screens.Alerts.AlertTextUtil do
   def alert_row_text(
         %NormalSection.AlertRow{
           alert: %Alert{effect: effect, header: header},
-          displayed_headsign: headsign,
-          location: location
+          alert_location: %AlertLocation{location: location},
+          displayed_headsign: headsign
         },
         _now
       )

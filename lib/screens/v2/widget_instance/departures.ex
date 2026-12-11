@@ -53,19 +53,19 @@ defmodule Screens.V2.WidgetInstance.Departures do
 
       @type t :: %__MODULE__{
               alert: Alert.t(),
+              alert_location: AlertLocation.t(),
               direction_id: Trip.direction() | nil,
               displayed_headsign: String.t(),
               home_stop: Stop.t(),
-              location: :here | :downstream,
               mode: Mode.t(),
               routes: [Route.t()]
             }
       defstruct [
         :alert,
+        :alert_location,
         :direction_id,
         :displayed_headsign,
         :home_stop,
-        :location,
         :mode,
         :routes
       ]
