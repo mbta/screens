@@ -6,10 +6,11 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDeparturesTest do
   alias Screens.Routes.Route
   alias Screens.Stops.Stop
   alias Screens.V2.CandidateGenerator.Widgets.RdsDepartures
+  alias Screens.V2.Departure
   alias Screens.V2.RDS
-  alias Screens.V2.RDS.ImpactedByAlert
+  alias Screens.V2.RDS.{Headways, ImpactedByAlert}
   alias Screens.V2.WidgetInstance.Departures.NormalSection
-  alias Screens.V2.WidgetInstance.Departures.NormalSection.AlertRow
+  alias Screens.V2.WidgetInstance.Departures.NormalSection.{AlertRow, HeadwayRow}
   alias ScreensConfig.Departures
   alias ScreensConfig.Departures.{Header, Layout, Params, Section}
   alias ScreensConfig.Screen
@@ -229,6 +230,49 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDeparturesTest do
 
       assert Enum.all?(widget_section.rows, &match?(%AlertRow{displayed_headsign: nil}, &1))
       assert match?(%Header{arrow: "", title: "Red Line"}, widget_section.header)
+    end
+
+    test "handles multiple sections with mixed content" do
+      screen = build_screen(:pre_fare_v2)
+      section = build_section()
+
+      alert_item = build_alert_item("r1", "Downtown")
+      countdown_item = build_countdown_item("r1", "Downtown")
+      alert_item2 = build_alert_item("r2", "Uptown")
+
+      headway_item = %Headways{
+        destinations: [
+          {%Stop{id: "s1"}, %Line{id: "l1"}, "Riverside"},
+          {%Stop{id: "s1"}, %Line{id: "l1"}, "Cleveland Circle"}
+        ],
+        displayed_headsign: nil,
+        routes: [%Route{id: "Green-D"}, %Route{id: "Green-B"}],
+        direction_id: nil,
+        range: {5, 10}
+      }
+
+      rds_data = [
+        {:ok, [alert_item, countdown_item]},
+        {:ok, [alert_item2, headway_item]}
+      ]
+
+      departures_config = %Departures{sections: [section, section]}
+
+      result = RdsDepartures.create_departure_sections(rds_data, departures_config, screen)
+
+      assert length(result) == 2
+
+      # First section has an alert and a countdown item
+      {_section1, widget_section1} = Enum.at(result, 0)
+      assert %NormalSection{} = widget_section1
+      assert Enum.any?(widget_section1.rows, &match?(%AlertRow{}, &1))
+      assert Enum.any?(widget_section1.rows, &match?(%Departure{}, &1))
+
+      # Second section should have an alert and a headway row
+      {_section2, widget_section2} = Enum.at(result, 1)
+      assert %NormalSection{} = widget_section2
+      assert Enum.any?(widget_section1.rows, &match?(%AlertRow{}, &1))
+      assert Enum.any?(widget_section2.rows, &match?(%HeadwayRow{}, &1))
     end
   end
 end
