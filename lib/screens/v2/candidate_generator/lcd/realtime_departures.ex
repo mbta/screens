@@ -113,7 +113,7 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDepartures do
               %Section{header: header, layout: layout, grouping_type: grouping_type},
               %HeadwaySection{
                 headsign: headsign,
-                route: route,
+                route: %Route{long_name: long_name} = route,
                 time_range: time_range
               }
             } ->
@@ -123,7 +123,7 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDepartures do
                 grouping_type: grouping_type,
                 rows: [
                   %HeadwayRow{
-                    displayed_headsign: headsign,
+                    displayed_headsign: headsign || long_name,
                     route: route,
                     range: time_range,
                     direction_id: nil
