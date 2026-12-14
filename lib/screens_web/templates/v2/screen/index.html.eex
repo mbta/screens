@@ -2,6 +2,7 @@
   id="app"
   data-audio-interval-offset-seconds="<%= @audio_interval_offset_seconds %>"
   data-audio-readout-interval="<%= @audio_readout_interval %>"
+  data-build-time="<%= ScreensWeb.Endpoint.build_time() %>"
   data-environment-name="<%= @environment_name %>"
   data-is-real-screen="<%= @is_real_screen %>"
   data-last-refresh="<%= @last_refresh %>"

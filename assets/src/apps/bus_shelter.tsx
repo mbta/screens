@@ -1,6 +1,9 @@
 import initSentry from "Util/sentry";
 initSentry("bus_shelter");
 
+import initCssHealthCheck from "Util/css_health";
+initCssHealthCheck("bus_shelter");
+
 import initFullstory from "Util/fullstory";
 initFullstory();
 

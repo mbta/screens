@@ -1,6 +1,9 @@
 import initSentry from "Util/sentry";
 initSentry("pre_fare");
 
+import initCssHealthCheck from "Util/css_health";
+initCssHealthCheck("pre_fare");
+
 import initFullstory from "Util/fullstory";
 initFullstory();
 
