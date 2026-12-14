@@ -1,8 +1,8 @@
 import { Factory } from "fishery";
 
 import { Section } from "Components/departures/section";
-import { Row } from "Components/departures/normal_section";
 import { TimeWithCrowding } from "Components/departures/departure_times";
+import type DepartureRow from "Components/departures/departure_row";
 
 export const normalSection = Factory.define<Section>(() => ({
   type: "normal_section",
@@ -15,14 +15,16 @@ export const normalSection = Factory.define<Section>(() => ({
     wayfinding_information: null,
   },
   grouping_type: "time",
+  mode: "bus",
 }));
 
-export const departureRow = Factory.define<Row>(({ sequence }) => ({
+export const departureRow = Factory.define<
+  DepartureRow & { type: "departure_row" }
+>(({ sequence }) => ({
   type: "departure_row",
   id: sequence.toString(),
   route: { type: "text", color: "yellow", text: sequence.toString() },
   headsign: {
-    headsign: `Destination ${sequence}`,
     headsigns: [`Destination ${sequence}`],
   },
   times_with_crowding: timeWithCrowding.buildList(1),
