@@ -407,14 +407,14 @@ defmodule Screens.V2.CandidateGenerator.Widgets.RdsDepartures do
   defp headways_from_rds(headway_states) do
     Enum.flat_map(headway_states, fn
       %Headways{
-        routes: [route],
+        routes: [representative_route | _],
         direction_id: direction_id,
         range: range,
         displayed_headsign: displayed_headsign
       } ->
         [
           %HeadwayRow{
-            route: route,
+            route: representative_route,
             direction_id: direction_id,
             range: range,
             displayed_headsign: displayed_headsign
