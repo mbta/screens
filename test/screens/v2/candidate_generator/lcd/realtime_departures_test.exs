@@ -108,11 +108,12 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
          headsign,
          route_id,
          direction_name,
-         direction_id
+         direction_id,
+         name \\ nil
        ) do
     %RDS.Headways{
       destinations: [{%Stop{id: stop_id}, %Line{id: line_id}, headsign}],
-      routes: [route(id: route_id, line_id: line_id)],
+      routes: [route(id: route_id, line_id: line_id, name: name)],
       displayed_headsign: direction_name,
       direction_id: direction_id,
       range: {5, 10}
@@ -476,17 +477,25 @@ defmodule Screens.V2.CandidateGenerator.Widgets.Lcd.RealtimeDeparturesTest do
 
       headway =
         headway_row(
-          route: route(id: "route_one", line_id: "line_id_one"),
+          route: route(id: "route_one", line_id: "line_id_one", name: "route_long_name"),
           direction_id: nil,
           range: {5, 10},
-          displayed_headsign: "Westbound"
+          displayed_headsign: "route_long_name"
         )
 
       expect(@rds, :get, fn _departures, @now ->
         [
           {:ok,
            [
-             headways("stop_id_one", "line_id_one", "headsign", "route_one", "Westbound", 0)
+             headways(
+               "stop_id_one",
+               "line_id_one",
+               "headsign",
+               "route_one",
+               nil,
+               0,
+               "route_long_name"
+             )
            ]}
         ]
       end)
