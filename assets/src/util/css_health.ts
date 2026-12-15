@@ -68,15 +68,18 @@ export const collectCssHealth = (): CssHealth => {
   };
 };
 
+const isResourceTiming = (
+  entry: PerformanceEntry,
+): entry is PerformanceResourceTiming => entry.entryType === "resource";
+
 const resourceTiming = (href: string | null) => {
   if (!href || !window.performance?.getEntriesByName) return null;
 
-  const entry = window.performance.getEntriesByName(href).pop() as
-    PerformanceResourceTiming | undefined;
+  const entry = window.performance.getEntriesByName(href, "resource").pop();
 
-  if (!entry) return null;
+  if (!entry || !isResourceTiming(entry)) return null;
 
-  // Some fields are unavailable on older browsers (e.g. Chrome 51 on DUPs).
+  // Size fields may be zero due to caching or cross-origin timing restrictions.
   return {
     startTime: Math.round(entry.startTime),
     duration: Math.round(entry.duration),
