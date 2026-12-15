@@ -364,19 +364,7 @@ defmodule Screens.V2.RDS do
           Schedule.direction_id(last_schedule)
 
         true ->
-          case param_direction_id do
-            :both ->
-              nil
-
-            _ ->
-              if is_binary(param_direction_id) do
-                param_direction_id
-                |> Integer.parse()
-                |> elem(0)
-              else
-                param_direction_id
-              end
-          end
+          if param_direction_id == :both, do: nil, else: param_direction_id
       end
 
     cond do
