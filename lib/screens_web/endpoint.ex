@@ -14,6 +14,10 @@ defmodule ScreensWeb.Endpoint do
 
   socket "/live", Phoenix.LiveView.Socket, websocket: [connect_info: [session: @session_options]]
 
+  # Identifies the build serving each response (including static assets), so the frontend can
+  # detect assets served by a different build than the page, e.g. during a rolling deploy.
+  plug :put_build_header
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # You should set gzip to true if you are running phx.digest
@@ -56,4 +60,10 @@ defmodule ScreensWeb.Endpoint do
   plug Plug.Session, @session_options
 
   plug ScreensWeb.Router
+
+  defp put_build_header(conn, _opts) do
+    put_resp_header(conn, "x-screens-build", build_time())
+  end
+
+  def build_time, do: DateTime.to_iso8601(Screens.Util.BuildInfo.datetime())
 end

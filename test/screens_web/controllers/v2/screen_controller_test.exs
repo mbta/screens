@@ -22,5 +22,15 @@ defmodule ScreensWeb.V2.ScreenControllerTest do
 
       assert %{status: 200} = get(conn, "/v2/screen/1401")
     end
+
+    test "identifies the serving build in the page and response headers", %{conn: conn} do
+      Repo.insert!(%ScreenConfig{id: "1401", config: screen_config(:dup_v2)})
+      build_time = ScreensWeb.Endpoint.build_time()
+
+      conn = get(conn, "/v2/screen/1401")
+
+      assert get_resp_header(conn, "x-screens-build") == [build_time]
+      assert html_response(conn, 200) =~ ~s(data-build-time="#{build_time}")
+    end
   end
 end

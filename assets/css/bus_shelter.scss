@@ -36,3 +36,9 @@
 .multi-screen-page {
   grid-auto-rows: 1920px;
 }
+
+// Must remain the last rule in this file. Used by `Util/css_health` to detect
+// a stylesheet that failed to load, was truncated, or failed to parse.
+#screens-css-sentinel {
+  display: none !important;
+}

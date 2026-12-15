@@ -1,6 +1,9 @@
 import initSentry from "Util/sentry";
 initSentry("busway_v2");
 
+import initCssHealthCheck from "Util/css_health";
+initCssHealthCheck("busway_v2");
+
 import initFullstory from "Util/fullstory";
 initFullstory();
 
