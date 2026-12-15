@@ -15,7 +15,7 @@ const addAppStyle = (css: string) => {
 afterEach(() => {
   document.head.innerHTML = "";
   document.body.innerHTML = "";
-  delete window.__cssLoadErrors;
+  delete window.__screensAppCssLoadErrors;
 });
 
 describe("collectCssHealth", () => {
@@ -55,7 +55,9 @@ describe("collectCssHealth", () => {
 
   test("includes recorded load errors", () => {
     addAppStyle(`#${SENTINEL_ID} { display: none !important; }`);
-    window.__cssLoadErrors = [{ href: "https://fonts.example/a.css", at: 1 }];
+    window.__screensAppCssLoadErrors = [
+      { href: "https://fonts.example/a.css", at: 1 },
+    ];
 
     const health = collectCssHealth();
 

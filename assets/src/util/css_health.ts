@@ -13,7 +13,7 @@ interface CssLoadError {
 
 declare global {
   interface Window {
-    __cssLoadErrors?: CssLoadError[];
+    __screensAppCssLoadErrors?: CssLoadError[];
   }
 }
 
@@ -61,7 +61,7 @@ export const collectCssHealth = (): CssHealth => {
 
   return {
     appCssHref: element && "href" in element ? element.href : null,
-    loadErrors: window.__cssLoadErrors ?? [],
+    loadErrors: window.__screensAppCssLoadErrors ?? [],
     sheetPresent: sheet !== null,
     ruleCount,
     sentinelApplied,

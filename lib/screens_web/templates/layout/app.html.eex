@@ -8,9 +8,9 @@
     <title>Screens</title>
     <%!-- Records stylesheet load failures before the app JS runs; see `Util/css_health`. --%>
     <script>
-      window.__cssLoadErrors = [];
+      window.__screensAppCssLoadErrors = [];
       function __onCssLoadError(link) {
-        window.__cssLoadErrors.push({ href: link.href, at: Date.now() });
+        window.__screensAppCssLoadErrors.push({ href: link.href, at: Date.now() });
       }
     </script>
     <link rel="stylesheet" href="https://use.typekit.net/emd6vhv.css" onerror="__onCssLoadError(this)">
