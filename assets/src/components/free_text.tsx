@@ -65,12 +65,14 @@ const getKey = (elt: string | FreeTextElementType) => {
   }
 };
 
-const Icon = ({ icon }: { icon?: string | number }) => {
+type FreeTextIcon = string | number | { color: string; text: string };
+
+const Icon = ({ icon }: { icon?: FreeTextIcon }) => {
   let iconElt;
 
   if (!icon) {
     iconElt = null;
-  } else if (typeof icon === "number") {
+  } else if (typeof icon === "object" || typeof icon === "number") {
     iconElt = <TextRoutePill route={icon} />;
   } else if (textPills.includes(icon)) {
     iconElt = <TextRoutePill route={icon} />;
@@ -107,12 +109,16 @@ const FormatString = ({
   return <span className={className}>{text}</span>;
 };
 
-const TextRoutePill = ({ route }: { route: string | number }) => {
+const TextRoutePill = ({ route }: { route: FreeTextIcon }) => {
   let routeName: string | number;
   let routeColor: string;
   let branch: string;
 
-  if (typeof route === "number") {
+  if (typeof route === "object") {
+    branch = "";
+    routeName = route.text;
+    routeColor = route.color;
+  } else if (typeof route === "number") {
     branch = "";
     routeName = route;
     routeColor = "yellow";
