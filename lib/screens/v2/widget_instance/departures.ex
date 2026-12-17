@@ -178,8 +178,10 @@ defmodule Screens.V2.WidgetInstance.Departures do
           variation: String.t() | nil
         }
 
+  @type custom_pill :: %{color: String.t(), text: String.t()}
+
   @type free_text_route_pill ::
-          Route.icon() | :green_b | :green_c | :green_d | :green_e | pos_integer()
+          Route.icon() | :green_b | :green_c | :green_d | :green_e | pos_integer() | custom_pill()
 
   @type serialized_headsign :: serialized_headsign_lcd | serialized_headsign_mercury
 
@@ -201,7 +203,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
           layout: :full_screen | :row | :row_with_headsign
         }
 
-  @type serialize_normal_section_row :: %{
+  @type serialized_normal_section_row :: %{
           id: String.t(),
           type: :departure_row,
           route: RoutePill.t(),
@@ -220,7 +222,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
 
   @type serialized_normal_section :: %{
           type: :normal_section,
-          rows: [serialize_normal_section_row()],
+          rows: [serialized_normal_section_row()],
           layout: Layout.t(),
           header: String.t(),
           grouping_type: :time | :departure
@@ -1156,7 +1158,11 @@ defmodule Screens.V2.WidgetInstance.Departures do
   end
 
   @spec route_pill([Route.t()]) :: free_text_route_pill()
-  defp(route_pill([%Route{id: id} = single_route])) do
+  defp route_pill([%Route{type: :bus, id: id}]) do
+    %{color: :yellow, text: id}
+  end
+
+  defp route_pill([%Route{id: id} = single_route]) do
     case id do
       "Green-" <> _ ->
         Map.get(@icons_by_route_id, id)
