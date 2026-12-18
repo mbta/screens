@@ -19,13 +19,22 @@ defmodule Screens.Alerts.AlertLocation do
 
   @type zone :: :upstream | :home_stop | :downstream
 
-  @type t ::
+  @type location ::
           :boundary_downstream
           | :boundary_upstream
           | :downstream
           | :elsewhere
           | :inside
           | :upstream
+
+  @type t :: %__MODULE__{
+          location: location(),
+          affected_stops: [[Stop.t()]],
+          direction_id: Trip.direction() | nil
+        }
+  defstruct location: :elsewhere,
+            affected_stops: [],
+            direction_id: nil
 
   defmodule Context do
     @moduledoc """
@@ -53,42 +62,62 @@ defmodule Screens.Alerts.AlertLocation do
           }
   end
 
-  @spec location_from_context(Alert.t(), LocationContext.t(), boolean()) :: t()
+  @spec location_from_context(Alert.t(), LocationContext.t(), boolean()) :: location()
   def location_from_context(alert, location_context, is_terminal_station) do
-    location(
-      alert,
-      %Context{
-        alert_route_types: location_context.alert_route_types,
-        home_stop_id: location_context.home_stop,
-        downstream_stops: location_context.downstream_stops,
-        upstream_stops: location_context.upstream_stops,
-        route_ids: location_context.routes |> Enum.map(& &1.route_id),
-        is_terminal_station: is_terminal_station
-      }
-    )
+    context = %Context{
+      alert_route_types: location_context.alert_route_types,
+      home_stop_id: location_context.home_stop,
+      downstream_stops: location_context.downstream_stops,
+      upstream_stops: location_context.upstream_stops,
+      route_ids: location_context.routes |> Enum.map(& &1.route_id),
+      is_terminal_station: is_terminal_station
+    }
+
+    location(alert, context)
   end
 
-  @spec location_from_route_pattern(Alert.t(), RoutePattern.t(), Stop.t(), Mode.t()) :: t()
-  def location_from_route_pattern(
+  @spec alert_location_from_route_pattern(Alert.t(), RoutePattern.t(), Stop.t(), Mode.t()) :: t()
+  def alert_location_from_route_pattern(
         alert,
         %RoutePattern{route: %Route{id: id}, stops: stops, direction_id: direction_id},
         %Stop{id: home_stop_id},
         mode
       ) do
     stop_sequences = [Enum.map(stops, & &1.id)]
+    mode_route_type = Mode.to_route_type(mode)
 
-    location(
-      alert,
-      %Context{
-        home_stop_id: home_stop_id,
-        alert_route_types: [Mode.to_route_type(mode)],
-        direction_id: direction_id,
-        downstream_stops: downstream_stop_id_set([home_stop_id], stop_sequences),
-        upstream_stops: upstream_stop_id_set([home_stop_id], stop_sequences),
-        route_ids: [id],
-        is_terminal_station: terminal?(home_stop_id, stop_sequences)
-      }
-    )
+    context = %Context{
+      home_stop_id: home_stop_id,
+      alert_route_types: [mode_route_type],
+      direction_id: direction_id,
+      downstream_stops: downstream_stop_id_set([home_stop_id], stop_sequences),
+      upstream_stops: upstream_stop_id_set([home_stop_id], stop_sequences),
+      route_ids: [id],
+      is_terminal_station: terminal?(home_stop_id, stop_sequences)
+    }
+
+    %__MODULE__{
+      location: location(alert, context),
+      affected_stops: [affected_stops(alert, stops, mode_route_type)],
+      direction_id: direction_id
+    }
+  end
+
+  @spec combine_alert_locations([t()], Trip.direction() | nil) :: t()
+  def combine_alert_locations(
+        [%__MODULE__{location: location} | _] = alert_locations,
+        direction_id
+      ) do
+    affected_stops =
+      alert_locations
+      |> Enum.filter(&(&1.direction_id == nil || &1.direction_id == direction_id))
+      |> Enum.flat_map(& &1.affected_stops)
+
+    %__MODULE__{
+      location: location,
+      affected_stops: affected_stops,
+      direction_id: direction_id
+    }
   end
 
   defp location(
@@ -254,6 +283,36 @@ defmodule Screens.Alerts.AlertLocation do
       _ ->
         []
     end)
+    |> Enum.uniq()
+  end
+
+  @spec affected_stops(Alert.t(), [Stop.t()], RouteType.t()) :: [Stop.t()]
+  defp affected_stops(
+         %Alert{informed_entities: informed_entities},
+         route_pattern_stops,
+         mode_route_type
+       ) do
+    informed_stop_ids =
+      informed_entities
+      |> Enum.reject(&(&1.stop == nil))
+      |> Enum.map(& &1.stop.id)
+      |> MapSet.new()
+
+    informed_route_type =
+      informed_entities
+      |> Enum.reject(&(&1.route_type == nil))
+      |> Enum.map(&RouteType.from_id(&1.route_type))
+      |> MapSet.new()
+      |> MapSet.member?(mode_route_type)
+
+    informed_route_pattern_stops =
+      Enum.filter(route_pattern_stops, &MapSet.member?(informed_stop_ids, &1.id))
+
+    cond do
+      informed_route_pattern_stops != [] -> informed_route_pattern_stops
+      informed_route_type -> route_pattern_stops
+      true -> []
+    end
     |> Enum.uniq()
   end
 end

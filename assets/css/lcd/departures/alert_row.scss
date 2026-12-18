@@ -54,6 +54,30 @@
       fill: colors.$line-bus;
     }
   }
+
+  &--blue {
+    color: colors.$line-blue;
+  }
+
+  &--orange {
+    color: colors.$line-orange;
+  }
+
+  &--red {
+    color: colors.$line-red;
+  }
+
+  &--green {
+    color: colors.$line-green;
+  }
+
+  &--purple {
+    color: colors.$line-cr;
+  }
+
+  &--teal {
+    color: colors.$line-ferry;
+  }
 }
 
 .departures-alert__disruption-text {

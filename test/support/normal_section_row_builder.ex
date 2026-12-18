@@ -10,6 +10,7 @@ defmodule Screens.TestSupport.NormalSectionRowBuilder do
   alias Screens.Trips.Trip
   alias Screens.V2.WidgetInstance.Departures.NormalSection.{AlertRow, HeadwayRow, SpecialTripRow}
 
+  import Screens.TestSupport.AlertLocationBuilder
   import Screens.TestSupport.InformedEntityBuilder
 
   def headway_row(opts) do
@@ -58,7 +59,8 @@ defmodule Screens.TestSupport.NormalSectionRowBuilder do
       routes: [opts[:route] || %Route{id: ""}],
       direction_id: opts[:direction_id],
       displayed_headsign: opts[:displayed_headsign],
-      location: opts[:location] || :here,
+      alert_location:
+        opts[:alert_location] || alert_location(location: :inside, affected_stops: []),
       home_stop: %Stop{id: opts[:stop_id], name: opts[:stop_name]},
       mode: opts[:mode]
     }
