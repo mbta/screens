@@ -37,6 +37,10 @@
   select {
     max-width: 22em;
   }
+
+  &--collapsed {
+    display: none;
+  }
 }
 
 .inspector__modal {
@@ -71,9 +75,23 @@
   gap: 0.5em;
   margin-top: 0.5em;
 
+  .inspector--controls-collapsed & {
+    margin: 0.5em;
+  }
+
   &__toolbar {
     display: flex;
     gap: 0.5em;
+
+    .inspector__controls-toggle {
+      display: inline-flex;
+      gap: 0.5em;
+      align-items: center;
+
+      &__icon {
+        font-size: 1.2em;
+      }
+    }
 
     input {
       flex-grow: 1;
