@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   sentry-upload:
-    name: "Upload sourcemaps to Sentry"
+    name: "Build Assets & Upload Sentry Sourcemaps"
     runs-on: ubuntu-latest
     env:
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }} # zizmor: ignore[secrets-outside-env] - TODO: Move to a dedicated environment
