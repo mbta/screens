@@ -58,7 +58,7 @@ defmodule Screens.TestSupport.NormalSectionRowBuilder do
       routes: [opts[:route] || %Route{id: ""}],
       direction_id: opts[:direction_id],
       displayed_headsign: opts[:displayed_headsign],
-      location: opts[:location] || :here,
+      location: opts[:location] || :inside,
       home_stop: %Stop{id: opts[:stop_id], name: opts[:stop_name]},
       mode: opts[:mode]
     }
