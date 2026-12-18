@@ -52,6 +52,7 @@ const Inspector: ComponentType = () => {
   const [config, setConfig] = useState<Config | null>(null);
   const [frameLoadedAt, setFrameLoadedAt] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [isControlsCollapsed, setIsControlsCollapsed] = useState(false);
 
   const reloadConfig = () => {
     withInFlight(setIsLoading, async () => {
@@ -99,8 +100,14 @@ const Inspector: ComponentType = () => {
   useLayoutEffect(adjustFrame, [isSimulation, zoom]);
 
   return (
-    <main className="inspector">
-      <div className="inspector__controls">
+    <main
+      className={`inspector${isControlsCollapsed ? " inspector--controls-collapsed" : ""}`}
+    >
+      <div
+        className={`inspector__controls${isControlsCollapsed ? " inspector__controls--collapsed" : ""}`}
+        id="inspector-controls"
+        aria-hidden={isControlsCollapsed}
+      >
         <h1>Inspector</h1>
 
         <div>
@@ -151,6 +158,19 @@ const Inspector: ComponentType = () => {
 
       <div className="inspector__screen">
         <div className="inspector__screen__toolbar">
+          <button
+            className="inspector__controls-toggle"
+            aria-controls="inspector-controls"
+            aria-expanded={!isControlsCollapsed}
+            onClick={() => setIsControlsCollapsed(!isControlsCollapsed)}
+          >
+            <span
+              className="inspector__controls-toggle__icon"
+              aria-hidden="true"
+            >
+              ☰
+            </span>
+          </button>
           <button onClick={reloadFrame}>🔄</button>
           <input disabled value={iframeUrl} />
         </div>
