@@ -51,6 +51,7 @@ const renderNormalSection = (
   const section: FoldedSection = {
     type: "folded_section",
     grouping_type: "time",
+    mode: "bus",
     layout: { base: null, max: null, min: 1, include_later: includeLater },
     header: {
       title: null,
