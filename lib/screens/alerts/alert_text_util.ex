@@ -55,7 +55,7 @@ defmodule Screens.Alerts.AlertTextUtil do
       %FreeTextLine{
         icon: nil,
         text:
-          if location == :inside do
+          if location == :inside or location == :boundary_downstream do
             if headsign != nil do
               ["#{headsign}", %{special: :break}]
             else
@@ -72,8 +72,6 @@ defmodule Screens.Alerts.AlertTextUtil do
                     end
                 }
               ]
-          else
-            [headsign]
           end
       }
 
@@ -137,8 +135,6 @@ defmodule Screens.Alerts.AlertTextUtil do
             else
               ["No #{headsign_text} trains"]
             end
-          else
-            [headsign]
           end
       }
 
@@ -188,7 +184,6 @@ defmodule Screens.Alerts.AlertTextUtil do
   def alert_row_text(
         %NormalSection.AlertRow{
           alert: %Alert{effect: effect, header: header},
-          displayed_headsign: headsign,
           location: location,
           home_stop: %Stop{name: name}
         },
@@ -206,10 +201,8 @@ defmodule Screens.Alerts.AlertTextUtil do
       %FreeTextLine{
         icon: nil,
         text:
-          if location == :inside do
+          if location == :inside or location == :boundary_downstream do
             ["#{vehicle} skip #{name}"]
-          else
-            [headsign]
           end
       }
 
@@ -224,7 +217,6 @@ defmodule Screens.Alerts.AlertTextUtil do
   def alert_row_text(
         %NormalSection.AlertRow{
           alert: %Alert{effect: effect, header: header},
-          displayed_headsign: headsign,
           location: location
         },
         _now
@@ -234,10 +226,8 @@ defmodule Screens.Alerts.AlertTextUtil do
       %FreeTextLine{
         icon: nil,
         text:
-          if location == :inside do
+          if location == :inside or location == :boundary_downstream do
             ["Stop Moved"]
-          else
-            [headsign]
           end
       }
 

@@ -1380,6 +1380,67 @@ defmodule Screens.V2.RDSTest do
              ]
     end
 
+    test "uses the direction name for combined bus alert destinations with different headsigns" do
+      stop_ids = ["11230"]
+      now = ~U[2024-10-11 10:44:00Z]
+
+      bus_route =
+        route(
+          id: "70",
+          line_id: "line-70",
+          type: :bus,
+          direction_names: ["East", "West"]
+        )
+
+      alert = %Alert{
+        id: "1",
+        effect: :suspension,
+        informed_entities: [ie(stop_id: "11230", route: bus_route)],
+        active_period: [{now, nil}]
+      }
+
+      expect(@alert, :fetch, fn [activities: [:board], stop_ids: ^stop_ids] ->
+        {:ok, [alert]}
+      end)
+
+      patterns =
+        for {id, headsign} <- [{"A", "Waltham Center"}, {"B", "Market Place Dr"}] do
+          %RoutePattern{
+            id: id,
+            headsign: headsign,
+            route: bus_route,
+            direction_id: 0,
+            stops: [%Stop{id: "11230"}, %Stop{id: "terminal"}]
+          }
+        end
+
+      expect(@route_pattern, :fetch, fn %{mode: :bus, stop_ids: ^stop_ids, typicality: 1} ->
+        {:ok, patterns}
+      end)
+
+      departures = %Departures{
+        sections: [%Section{params: %Params{mode: :bus, stop_ids: stop_ids, direction_id: 0}}]
+      }
+
+      assert RDS.get(departures, now) == [
+               {:ok,
+                [
+                  %RDS.ImpactedByAlert{
+                    alert: alert,
+                    destinations: [
+                      {%Stop{id: "11230"}, %Line{id: "line-70"}, "Waltham Center"},
+                      {%Stop{id: "11230"}, %Line{id: "line-70"}, "Market Place Dr"}
+                    ],
+                    direction_id: 0,
+                    displayed_headsign: "Eastbound",
+                    location: :inside,
+                    routes: [bus_route],
+                    mode: :bus
+                  }
+                ]}
+             ]
+    end
+
     test "creates ImpactedByAlert for destinations affected by alert on entire route" do
       stop_ids = ~w[s0 s1]
       now = ~U[2024-10-11 10:44:00Z]

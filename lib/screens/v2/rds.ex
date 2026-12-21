@@ -527,8 +527,7 @@ defmodule Screens.V2.RDS do
                 get_common_headsign(
                   state_destinations,
                   direction_names,
-                  direction_id,
-                  mode != :bus
+                  direction_id
                 ),
               location: location,
               mode: mode,
@@ -673,13 +672,12 @@ defmodule Screens.V2.RDS do
 
   defp maybe_combine_headway_states(headways, _line_direction_pairs), do: headways
 
-  @spec get_common_headsign([destination()], [String.t()], Trip.direction(), boolean()) ::
+  @spec get_common_headsign([destination()], [String.t()], Trip.direction()) ::
           String.t()
   defp get_common_headsign(
          [{_stop, %Line{id: line_id}, headsign} | _] = destinations,
          direction_names,
-         direction_id,
-         use_directional_name \\ true
+         direction_id
        ) do
     cond do
       # Use the headsign if all destinations have the same headsign,
@@ -689,14 +687,13 @@ defmodule Screens.V2.RDS do
         headsign
 
       # Use the direction name if destinations have the same direction name,
-      use_directional_name &&
-          (direction_id != nil and
-             Enum.all?(
-               destinations,
-               fn {_stop, %Line{id: other_line_id}, _other_headsign} ->
-                 line_id == other_line_id
-               end
-             )) ->
+      direction_id != nil and
+          Enum.all?(
+            destinations,
+            fn {_stop, %Line{id: other_line_id}, _other_headsign} ->
+              line_id == other_line_id
+            end
+          ) ->
         Enum.at(direction_names, direction_id)
 
       true ->
