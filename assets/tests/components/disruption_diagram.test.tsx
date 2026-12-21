@@ -48,15 +48,15 @@ describe("DisruptionDiagram", () => {
   let diagramWidth: number;
   let diagramHeight: number;
   let containerHeight: number;
-  let ancestorScale: number;
+  let abbreviatedWidth: number | undefined;
   let fontsReady: Promise<void>;
   const originalResizeObserver = Object.getOwnPropertyDescriptor(
     globalThis,
     "ResizeObserver",
   );
-  const originalDOMMatrix = Object.getOwnPropertyDescriptor(
-    globalThis,
-    "DOMMatrix",
+  const originalGetBBox = Object.getOwnPropertyDescriptor(
+    SVGElement.prototype,
+    "getBBox",
   );
   const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
 
@@ -87,11 +87,6 @@ describe("DisruptionDiagram", () => {
         this.callback([], this);
       }
     }
-  }
-
-  /** Represents an unscaled transformation in the simulated DOM. */
-  class MockDOMMatrix {
-    m11 = 1;
   }
 
   /**
@@ -127,24 +122,24 @@ describe("DisruptionDiagram", () => {
   };
 
   /**
-   * Models SVG bounds after the diagram and its ancestors are scaled.
-   * @returns A screen-space rectangle for the mock diagram.
+   * Models untransformed SVG bounds, including an optional abbreviated width.
+   * @returns A local-coordinate rectangle for the mock diagram.
    */
   function measureBounds(this: SVGElement): DOMRect {
-    const scale =
-      ancestorScale *
-      Number(
-        this.getAttribute("transform")?.match(/scale\(([^)]+)\)/)?.[1] ?? 1,
-      );
+    const width =
+      this.textContent?.includes("Downtown Xng") &&
+      abbreviatedWidth !== undefined
+        ? abbreviatedWidth
+        : diagramWidth;
     return {
-      width: diagramWidth * scale,
-      height: diagramHeight * scale,
+      width,
+      height: diagramHeight,
       x: 0,
       y: 0,
       top: 0,
       left: 0,
-      right: diagramWidth * scale,
-      bottom: diagramHeight * scale,
+      right: width,
+      bottom: diagramHeight,
       toJSON: () => ({}),
     };
   }
@@ -153,7 +148,7 @@ describe("DisruptionDiagram", () => {
     diagramWidth = 800;
     diagramHeight = 200;
     containerHeight = 400;
-    ancestorScale = 1;
+    abbreviatedWidth = undefined;
     fontsReady = Promise.resolve();
     MockResizeObserver.latestInstance = undefined;
 
@@ -161,11 +156,6 @@ describe("DisruptionDiagram", () => {
     Object.defineProperty(globalThis, "ResizeObserver", {
       configurable: true,
       value: MockResizeObserver,
-    });
-    // jsdom lacks DOMMatrix; these baseline tests model an unscaled screen.
-    Object.defineProperty(globalThis, "DOMMatrix", {
-      configurable: true,
-      value: MockDOMMatrix,
     });
     // Control font readiness so layout can be tested before and after fonts load.
     Object.defineProperty(document, "fonts", {
@@ -176,10 +166,11 @@ describe("DisruptionDiagram", () => {
     jest
       .spyOn(HTMLElement.prototype, "clientHeight", "get")
       .mockImplementation(() => containerHeight);
-    // Model screen-space bounds after both SVG and inspector ancestor scaling.
-    jest
-      .spyOn(SVGElement.prototype, "getBoundingClientRect")
-      .mockImplementation(measureBounds);
+    // jsdom does not implement SVG geometry; provide unscaled diagram bounds.
+    Object.defineProperty(SVGElement.prototype, "getBBox", {
+      configurable: true,
+      value: measureBounds,
+    });
   });
 
   afterEach(() => {
@@ -188,7 +179,7 @@ describe("DisruptionDiagram", () => {
     for (const [object, name, descriptor] of [
       [document, "fonts", originalFonts],
       [globalThis, "ResizeObserver", originalResizeObserver],
-      [globalThis, "DOMMatrix", originalDOMMatrix],
+      [SVGElement.prototype, "getBBox", originalGetBBox],
     ] as const) {
       if (descriptor) {
         Object.defineProperty(object, name, descriptor);
@@ -427,12 +418,14 @@ describe("DisruptionDiagram", () => {
     ).toBeCloseTo(0);
   });
 
-  // The baseline mistakenly includes inspector zoom in its layout measurements.
-  // Change to test.each when the source fix makes these assertions pass.
-  test.failing.each([0.25, 0.5, 1.5])(
-    "keeps diagram geometry unchanged at inspector zoom %s",
-    async (zoom) => {
-      ancestorScale = zoom;
+  test.each([
+    [0.25, false],
+    [0.5, false],
+    [1.5, false],
+    [0.5, true],
+  ] as const)(
+    "keeps diagram geometry unchanged at inspector zoom %s (simulation: %s)",
+    async (zoom, simulation) => {
       const frame = document.createElement("iframe");
       document.body.appendChild(frame);
       try {
@@ -442,14 +435,20 @@ describe("DisruptionDiagram", () => {
         jest
           .spyOn(frameWindow.HTMLElement.prototype, "clientHeight", "get")
           .mockImplementation(() => containerHeight);
-        jest
-          .spyOn(frameWindow.SVGElement.prototype, "getBoundingClientRect")
-          .mockImplementation(measureBounds);
+        Object.defineProperty(frameWindow.SVGElement.prototype, "getBBox", {
+          configurable: true,
+          value: measureBounds,
+        });
         const container = frameDocument.createElement("div");
         frameDocument.body.appendChild(container);
         const { unmount } = render(
           <div style={{ transform: `scale(${zoom})` }}>
-            <DisruptionDiagram {...shuttle} />
+            <div
+              id={simulation ? "simulation" : undefined}
+              style={{ transform: simulation ? "scale(0.1792)" : undefined }}
+            >
+              <DisruptionDiagram {...shuttle} />
+            </div>
           </div>,
           { container },
         );
@@ -478,6 +477,34 @@ describe("DisruptionDiagram", () => {
     const { scale } = await layout();
     expect(scale).toBeCloseTo((250 - 88) / 200);
     expect(screen.getByText("Downtown Xng")).toBeInTheDocument();
+  });
+
+  test("remeasures the diagram after abbreviating labels", async () => {
+    diagramWidth = 1000;
+    abbreviatedWidth = 800;
+    render(<DisruptionDiagram {...shuttle} />);
+    const { scale } = await layout();
+
+    expect(screen.getByText("Downtown Xng")).toBeVisible();
+    expect(scale).toBeCloseTo(904 / 800);
+  });
+
+  test("fits a station-closure diagram to the available height", async () => {
+    diagramHeight = 400;
+    render(
+      <DisruptionDiagram
+        line="orange"
+        effect="station_closure"
+        current_station_slot_index={1}
+        closed_station_slot_indices={[1]}
+        slots={slots}
+      />,
+    );
+    const { svg, scale } = await layout();
+    const viewBox = svg.getAttribute("viewBox")!.split(" ").map(Number);
+
+    expect(scale).toBeCloseTo(1);
+    expect(viewBox[3]).toBeCloseTo(400);
   });
 
   test("waits for fonts and a nonzero container height before showing the diagram", async () => {

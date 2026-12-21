@@ -607,7 +607,7 @@ Client is responsible for:
 - sizing, spacing, positioning of edges/end arrows/shuttle dashes/the diagram as a whole within its container
 */
 
-/* eslint-disable react-hooks/exhaustive-deps,react-hooks/set-state-in-effect --
+/* eslint-disable react-hooks/exhaustive-deps --
  * TODO: There are many places where this component breaks the Rules of Hooks.
  * We know it (mostly) works in its current form and have no pressing need to
  * change it, so these warnings are disabled for now. Trying to change this
@@ -623,44 +623,36 @@ const DisruptionDiagram: ComponentType<DisruptionDiagramData> = (props) => {
   // Get the size of the diagram line map svg, excluding emphasis
   const [lineDiagramHeight, setLineDiagramHeight] = useState(0);
   const [lineDiagramWidth, setLineDiagramWidth] = useState(0);
+  const [measuredAbbreviation, setMeasuredAbbreviation] = useState<
+    boolean | null
+  >(null);
   // A ref on the diagram container will indicate how much room we have to scale the map
   const [diagramContainerHeight, setDiagramContainerHeight] = useState(0);
-  const [simulationTransform, setSimulationTransform] = useState(1);
-
   const ref: RefCallback<HTMLDivElement> = useCallback((elem) => {
     if (elem) {
       const resizeObserver = new ResizeObserver(() => {
-        setDiagramContainerHeight(elem.clientHeight * simulationTransform);
+        setDiagramContainerHeight(elem.clientHeight);
       });
       resizeObserver.observe(elem);
       return () => resizeObserver.disconnect();
     }
   }, []);
 
-  // Measures line-map svg when the scaleFactor changes, updates state
+  // Measure in SVG coordinates so ancestor transforms do not affect the layout.
   const measureLineMapNode = useCallback(
-    (node) => {
+    (node: SVGGElement | null) => {
       if (node !== null) {
-        const { height, width } = node.getBoundingClientRect();
-        setLineDiagramHeight(height);
-        setLineDiagramWidth(width);
+        const { height, width } = node.getBBox();
+        setLineDiagramHeight(height * scaleFactor);
+        setLineDiagramWidth(width * scaleFactor);
+        setMeasuredAbbreviation(doAbbreviate);
       }
     },
-    [scaleFactor],
+    [scaleFactor, doAbbreviate],
   );
 
-  // First, we need to figure out whether we're in a Screenplay simulation or not,
-  // because unfortunately, the CSS transform on those simulations messes up the widget's
-  // ability to measure itself in the DOM. So, we need to get the original height of the
-  // diagram, pre-scaled, to accurately set its viewbox dimensions.
-  useEffect(() => {
-    const simulation = document.getElementById("simulation");
-    const simulationStyle = simulation && window.getComputedStyle(simulation);
-    setSimulationTransform(new DOMMatrix(simulationStyle?.transform).m11);
-  }, []);
-
-  const fullWidth = 904 * simulationTransform;
-  const originalHeight = (lineDiagramHeight * 1) / simulationTransform;
+  const fullWidth = DIAGRAM_WIDTH;
+  const originalHeight = lineDiagramHeight;
 
   const numStops = slots.length;
   const spaceBetween = Math.min(
@@ -717,7 +709,13 @@ const DisruptionDiagram: ComponentType<DisruptionDiagramData> = (props) => {
   useEffect(() => {
     // Scale the line-map svg given the available screen width
     const measureDiagramAndScale = () => {
-      if (!isDone && diagramContainerHeight !== 0) {
+      if (
+        !isDone &&
+        diagramContainerHeight !== 0 &&
+        lineDiagramHeight > 0 &&
+        lineDiagramWidth > 0 &&
+        measuredAbbreviation === doAbbreviate
+      ) {
         // If scaleFactor has already been applied to the line-map, we need to reverse that for calculations
         const unscaledHeight = lineDiagramHeight / scaleFactor;
         const unscaledWidth = lineDiagramWidth / scaleFactor;
@@ -730,17 +728,14 @@ const DisruptionDiagram: ComponentType<DisruptionDiagramData> = (props) => {
         const needsAbbreviating =
           !doAbbreviate &&
           (xScaleFactor < 1 ||
-            unscaledHeight * xScaleFactor +
-              getEmphasisHeight(xScaleFactor) * simulationTransform >
+            unscaledHeight * xScaleFactor + getEmphasisHeight(xScaleFactor) >
               diagramContainerHeight);
         if (needsAbbreviating) {
           setDoAbbreviate(true);
           // now scale y, which requires re-running this effect
         } else {
           const yScaleFactor =
-            (diagramContainerHeight -
-              getEmphasisHeight(1) * simulationTransform) /
-            unscaledHeight;
+            (diagramContainerHeight - getEmphasisHeight(1)) / unscaledHeight;
           const factor = Math.min(xScaleFactor, yScaleFactor);
           setScaleFactor(factor);
           setIsDone(true);
@@ -760,13 +755,17 @@ const DisruptionDiagram: ComponentType<DisruptionDiagramData> = (props) => {
     return () => {
       isCurrent = false;
     };
-  }, [lineDiagramHeight, diagramContainerHeight, doAbbreviate]);
+  }, [
+    lineDiagramHeight,
+    lineDiagramWidth,
+    diagramContainerHeight,
+    doAbbreviate,
+    measuredAbbreviation,
+  ]);
 
   // This is to center the diagram along the X axis
   const translateX =
-    (lineDiagramWidth &&
-      (fullWidth - lineDiagramWidth) / 2 / simulationTransform) ||
-    0;
+    (lineDiagramWidth && (fullWidth - lineDiagramWidth) / 2) || 0;
 
   // Next is to align the diagram at the top of the svg, which involves adjusting the SVG viewbox
 
