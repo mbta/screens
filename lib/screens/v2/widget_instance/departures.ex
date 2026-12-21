@@ -221,11 +221,14 @@ defmodule Screens.V2.WidgetInstance.Departures do
         }
 
   @type serialized_normal_section :: %{
+          # credo:disable-for-next-line Credo.Check.Design.TagTODO
+          # TODO(dept_grouping): remove the `optional()` qualifier when all departure grouping is complete
+          optional(:mode) => Mode.t(),
           type: :normal_section,
           rows: [serialized_normal_section_row()],
           layout: Layout.t(),
           header: String.t(),
-          grouping_type: :time | :departure
+          grouping_type: :time | :destination
         }
 
   @type serialized_section ::
@@ -286,6 +289,11 @@ defmodule Screens.V2.WidgetInstance.Departures do
     def audio_view(_instance), do: ScreensWeb.V2.Audio.DeparturesView
   end
 
+  @doc """
+  Serializes a section for the screen JSON response.
+
+  Normal sections use mode-specific grouping and layout behavior.
+  """
   @spec serialize_section(section(), Screen.t(), DateTime.t(), boolean()) :: serialized_section()
   def serialize_section(section, screen, now, is_only_section \\ false)
 
@@ -395,7 +403,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
     serialized_rows =
       rows
       |> Enum.take(@max_rows_per_section)
-      |> group_consecutive_departures(screen)
+      |> group_consecutive_departures(screen, :ferry)
       |> Enum.map(&serialize_departure_group(&1, screen, now))
 
     %{
@@ -403,7 +411,41 @@ defmodule Screens.V2.WidgetInstance.Departures do
       rows: serialized_rows,
       layout: Layout.to_json(%{layout | min: 1}),
       header: wayfinding_with_s3_image_path(header, now) |> Header.to_json(),
-      grouping_type: grouping_type
+      grouping_type: grouping_type,
+      mode: :ferry
+    }
+  end
+
+  def serialize_section(
+        %NormalSection{
+          rows: rows,
+          layout: layout,
+          header: %Header{} = header,
+          grouping_type: grouping_type,
+          mode: :bus
+        },
+        screen,
+        now,
+        _is_only_section
+      ) do
+    serialized_rows =
+      rows
+      |> Enum.map(&serialize_departure_group([&1], screen, now))
+      |> Enum.sort_by(&route_grouping_departure_row_sort_key/1)
+      |> group_departure_rows_by_route()
+      |> Enum.take(@max_rows_per_section)
+      |> Enum.map(fn
+        [serialized] -> serialized
+        group -> combine_bus_departure_group(group)
+      end)
+
+    %{
+      type: :normal_section,
+      rows: serialized_rows,
+      layout: Layout.to_json(%{layout | min: 1}),
+      header: wayfinding_with_s3_image_path(header, now) |> Header.to_json(),
+      grouping_type: grouping_type,
+      mode: :bus
     }
   end
 
@@ -447,7 +489,8 @@ defmodule Screens.V2.WidgetInstance.Departures do
           rows: rows,
           layout: layout,
           header: %Header{} = header,
-          grouping_type: grouping_type
+          grouping_type: grouping_type,
+          mode: mode
         },
         screen,
         now,
@@ -456,7 +499,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
     serialized_rows =
       rows
       |> Enum.take(@max_rows_per_section)
-      |> group_consecutive_departures(screen)
+      |> group_consecutive_departures(screen, mode)
       |> Enum.map(&serialize_departure_group(&1, screen, now))
 
     %{
@@ -630,18 +673,88 @@ defmodule Screens.V2.WidgetInstance.Departures do
     |> Enum.map(&[&1])
   end
 
+  # Sorts departure rows so alerts, timed departures, special times, and fallbacks render
+  # in the expected route-grouping order.
+  @spec route_grouping_departure_row_sort_key(map() | nil) :: {0..4, integer()}
+  defp route_grouping_departure_row_sort_key(%{type: :alert_row}), do: {0, 0}
+
+  defp route_grouping_departure_row_sort_key(%{times_with_crowding: [time | _]}),
+    do: route_grouping_departure_row_sort_key(time)
+
+  defp route_grouping_departure_row_sort_key(%{time_in_epoch: epoch}), do: {1, epoch}
+  defp route_grouping_departure_row_sort_key(%{time: %{type: :overnight}}), do: {2, 0}
+  defp route_grouping_departure_row_sort_key(%{time: %{type: :headway}}), do: {3, 0}
+  defp route_grouping_departure_row_sort_key(_), do: {4, 0}
+
+  # Groups serialized rows by route and headsign while preserving their first-seen order.
+  @spec group_departure_rows_by_route([serialized_normal_section_row()]) ::
+          [[serialized_normal_section_row()]]
+  defp group_departure_rows_by_route(rows) do
+    {keys, groups} =
+      Enum.reduce(rows, {[], %{}}, fn serialized, {keys, groups} ->
+        key = route_grouping_key(serialized)
+
+        case Map.fetch(groups, key) do
+          {:ok, group} ->
+            {keys, Map.put(groups, key, [serialized | group])}
+
+          :error ->
+            {[key | keys], Map.put(groups, key, [serialized])}
+        end
+      end)
+
+    keys
+    |> Enum.reverse()
+    |> Enum.map(fn key -> groups |> Map.fetch!(key) |> Enum.reverse() end)
+  end
+
+  # First trips remain separate, while regular timed trips group by route and headsign.
+  @spec route_grouping_key(map()) ::
+          {RoutePill.t(), serialized_headsign()} | reference()
+  defp route_grouping_key(%{is_first_trip: true}), do: make_ref()
+
+  defp route_grouping_key(%{
+         route: route,
+         headsign: headsign,
+         times_with_crowding: [%{time_in_epoch: _} | _]
+       }),
+       do: {route, headsign}
+
+  defp route_grouping_key(_serialized), do: make_ref()
+
+  # Combines a route/headsign group into one row and derives its ID from all grouped departures.
+  @spec combine_bus_departure_group([serialized_normal_section_row()]) ::
+          serialized_normal_section_row()
+  defp combine_bus_departure_group(group) do
+    [first_serialized | _] = group
+
+    id =
+      group
+      |> Enum.flat_map(& &1.times_with_crowding)
+      |> Enum.map(& &1.id)
+      |> Enum.sort()
+      |> Enum.join("")
+      |> hash_and_encode()
+
+    times_with_crowding = Enum.flat_map(group, & &1.times_with_crowding)
+
+    Map.merge(first_serialized, %{id: id, times_with_crowding: times_with_crowding})
+  end
+
   @doc """
   Groups consecutive departures that have the same route and headsign.
   Rows that are not departures are never grouped.
   """
-  @spec group_consecutive_departures([NormalSection.row()], Screen.t()) :: [[NormalSection.row()]]
-  def group_consecutive_departures(rows, screen)
+  @spec group_consecutive_departures([NormalSection.row()], Screen.t(), Mode.t()) :: [
+          [NormalSection.row()]
+        ]
+  def group_consecutive_departures(rows, screen, mode)
 
-  def group_consecutive_departures(rows, %Screen{app_id: :dup_v2}) do
+  def group_consecutive_departures(rows, %Screen{app_id: :dup_v2}, :ferry) do
     Enum.chunk_by(rows, fn _ -> make_ref() end)
   end
 
-  def group_consecutive_departures(rows, _screen) do
+  def group_consecutive_departures(rows, _screen, _mode) do
     Enum.chunk_by(rows, &row_departure_grouping(&1))
   end
 
