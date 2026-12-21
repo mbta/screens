@@ -79,63 +79,6 @@ describe("toDepartureSection", () => {
     });
   });
 
-  test.each(["bus", "ferry"] as const)(
-    "trims %s departures above the section's `max`",
-    (mode) => {
-      const ruggles = {
-        ...departureRow.build({
-          route: { type: "text", color: "yellow", text: "22" },
-          times_with_crowding: [
-            countdown(2),
-            countdown(3),
-            countdown(20),
-            countdown(25),
-          ],
-        }),
-        headsign: { headsigns: ["Ruggles"] },
-      };
-
-      const jackson = {
-        ...departureRow.build({
-          route: { type: "text", color: "yellow", text: "29" },
-          times_with_crowding: [countdown(4), countdown(6)],
-        }),
-        headsign: { headsigns: ["Jackson Square"] },
-      };
-
-      const section = normalSection.build({
-        mode,
-        layout: { max: 3, include_later: false },
-        rows: [ruggles, jackson],
-      });
-
-      expect(toDepartureSection(section)).toMatchObject({
-        rows: {
-          aboveFold: [
-            {
-              route: { text: "22" },
-              times_with_crowding: [{ id: "2" }, { id: "3" }, { id: "20" }],
-            },
-          ],
-          belowFold: [
-            {
-              route: { text: "22" },
-              times_with_crowding: [{ id: "25" }],
-            },
-            {
-              route: { text: "29" },
-              times_with_crowding: [{ id: "4" }],
-            },
-            {
-              route: { text: "29" },
-              times_with_crowding: [{ id: "6" }],
-            },
-          ],
-        },
-      });
-    },
-  );
-
   test("creates overnight section", () => {
     expect(toDepartureSection(overnightSection)).toMatchObject({
       ...overnightSection,
@@ -256,31 +199,27 @@ describe("trimSections", () => {
     ]);
   });
 
-  test("moves the latest grouped bus row to Later during overflow", () => {
+  test("trims the latest grouped bus time during overflow, not the last row", () => {
     const sections = [
       buildFoldedSection({
         mode: "bus",
         layout: { include_later: true },
         rows: [
-          {
-            ...departureRow.build({
-              route: { type: "text", color: "yellow", text: "22" },
-              times_with_crowding: [
-                countdown(2),
-                countdown(3),
-                countdown(20),
-                countdown(25),
-              ],
-            }),
+          departureRow.build({
+            route: { type: "text", color: "yellow", text: "22" },
             headsign: { headsigns: ["Ruggles"] },
-          },
-          {
-            ...departureRow.build({
-              route: { type: "text", color: "yellow", text: "29" },
-              times_with_crowding: [countdown(4)],
-            }),
+            times_with_crowding: [
+              countdown(2),
+              countdown(3),
+              countdown(20),
+              countdown(25),
+            ],
+          }),
+          departureRow.build({
+            route: { type: "text", color: "yellow", text: "29" },
             headsign: { headsigns: ["Jackson Square"] },
-          },
+            times_with_crowding: [countdown(4)],
+          }),
         ],
       }),
     ];
@@ -292,56 +231,47 @@ describe("trimSections", () => {
             {
               route: { text: "22" },
               headsign: { headsigns: ["Ruggles"] },
-              times_with_crowding: [
-                { id: "2" },
-                { id: "3" },
-                { id: "20" },
-                { id: "25" },
-              ],
+              times_with_crowding: [{ id: "2" }, { id: "3" }, { id: "20" }],
             },
-          ],
-          belowFold: [
             {
               route: { text: "29" },
               headsign: { headsigns: ["Jackson Square"] },
               times_with_crowding: [{ id: "4" }],
             },
           ],
+          belowFold: [],
         },
       },
     ]);
   });
 
-  test("trims a multi-departure row through repeated overflow passes", () => {
+  test("retains a single departure when trimming a row with multiple departures", () => {
     const section = buildFoldedSection({
       mode: "bus",
       layout: { include_later: false },
       rows: [
-        {
-          ...departureRow.build({
-            route: { type: "text", color: "yellow", text: "22" },
-            times_with_crowding: [
-              countdown(1),
-              countdown(10),
-              countdown(20),
-              countdown(30),
-            ],
-          }),
+        departureRow.build({
+          route: { type: "text", color: "yellow", text: "22" },
           headsign: { headsigns: ["Ruggles"] },
-        },
-        {
-          ...departureRow.build({
-            route: { type: "text", color: "yellow", text: "29" },
-            times_with_crowding: [countdown(4)],
-          }),
+          times_with_crowding: [
+            countdown(1),
+            countdown(10),
+            countdown(20),
+            countdown(30),
+          ],
+        }),
+        departureRow.build({
+          route: { type: "text", color: "yellow", text: "29" },
           headsign: { headsigns: ["Jackson Square"] },
-        },
+          times_with_crowding: [countdown(4)],
+        }),
       ],
     });
 
     const once = trimSections([section]);
     const twice = trimSections(once);
-    expect(twice).toMatchObject([
+
+    expect(once).toMatchObject([
       {
         rows: {
           aboveFold: [
@@ -349,6 +279,20 @@ describe("trimSections", () => {
               route: { text: "22" },
               times_with_crowding: [{ id: "1" }, { id: "10" }, { id: "20" }],
             },
+            { route: { text: "29" }, times_with_crowding: [{ id: "4" }] },
+          ],
+        },
+      },
+    ]);
+    expect(twice).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            {
+              route: { text: "22" },
+              times_with_crowding: [{ id: "1" }, { id: "10" }],
+            },
+            { route: { text: "29" }, times_with_crowding: [{ id: "4" }] },
           ],
         },
       },
@@ -561,7 +505,7 @@ describe("trimSections", () => {
       ]);
     });
 
-    test("moves a singleton destination to Later when destinations overflow", () => {
+    test("cuts destinations with more than two items over two or less destinations", () => {
       const sections = [
         busDepartureSection([
           departureRowWithRouteAndHeadsign("A", [
@@ -583,22 +527,21 @@ describe("trimSections", () => {
             aboveFold: [
               {
                 route: { text: "A" },
-                times_with_crowding: [{ id: "a1" }, { id: "a2" }, { id: "a4" }],
+                times_with_crowding: [{ id: "a1" }, { id: "a2" }],
               },
               {
                 route: { text: "B" },
                 times_with_crowding: [{ id: "b1" }, { id: "b5" }],
               },
-            ],
-            belowFold: [
               { route: { text: "C" }, times_with_crowding: [{ id: "c6" }] },
             ],
+            belowFold: [],
           },
         },
       ]);
     });
 
-    test("moves a singleton destination after trimming a multi-item destination", () => {
+    test("falls back to destinations with multiple items before singleton destinations", () => {
       const sections = [
         busDepartureSection([
           departureRowWithRouteAndHeadsign("A", [
@@ -613,20 +556,110 @@ describe("trimSections", () => {
         {
           rows: {
             aboveFold: [
+              { route: { text: "A" }, times_with_crowding: [{ id: "a2" }] },
+              { route: { text: "B" }, times_with_crowding: [{ id: "b9" }] },
+            ],
+            belowFold: [],
+          },
+        },
+      ]);
+    });
+
+    test("cuts the lowest-priority item across eligible destinations", () => {
+      const sections = [
+        busDepartureSection([
+          departureRowWithRouteAndHeadsign("A", [
+            countdown(3, "a3"),
+            countdown(50, "a50"),
+          ]),
+          departureRowWithRouteAndHeadsign("B", [
+            countdown(4, "b4"),
+            countdown(10, "b10"),
+          ]),
+        ]),
+      ];
+
+      expect(trimSections(sections)).toMatchObject([
+        {
+          rows: {
+            aboveFold: [
+              { route: { text: "A" }, times_with_crowding: [{ id: "a3" }] },
               {
-                route: { text: "A" },
-                times_with_crowding: [{ id: "a2" }, { id: "a8" }],
+                route: { text: "B" },
+                times_with_crowding: [{ id: "b4" }, { id: "b10" }],
               },
             ],
-            belowFold: [
-              { route: { text: "B" }, times_with_crowding: [{ id: "b9" }] },
+            belowFold: [],
+          },
+        },
+      ]);
+    });
+
+    test("uses the serializer's priority for non-timed items", () => {
+      const sections = [
+        busDepartureSection([
+          departureRowWithRouteAndHeadsign("A", [countdown(3)]),
+          departureRowWithRouteAndHeadsign("B", [
+            timeWithCrowding.build({
+              time: { type: "overnight", with_text: true },
+              time_in_epoch: undefined,
+            }),
+          ]),
+          departureRowWithRouteAndHeadsign("C", [
+            timeWithCrowding.build({
+              time: { type: "headway", range: { lo: 10, hi: 15 } },
+              time_in_epoch: undefined,
+            }),
+          ]),
+        ]),
+      ];
+
+      expect(trimSections(sections)).toMatchObject([
+        {
+          rows: {
+            aboveFold: [{ route: { text: "A" } }, { route: { text: "B" } }],
+            belowFold: [],
+          },
+        },
+      ]);
+    });
+
+    test("uses serialized row order for untimed items across grouped destinations", () => {
+      const sections = [
+        busDepartureSection([
+          departureRowWithRouteAndHeadsign("A", [countdown(1)]),
+          departureRowWithRouteAndHeadsign("B", [countdown(2)]),
+          departureRowWithRouteAndHeadsign("B", [
+            timeWithCrowding.build({
+              id: "overnight",
+              time: { type: "overnight", with_text: true },
+              time_in_epoch: undefined,
+            }),
+          ]),
+          departureRowWithRouteAndHeadsign("A", [
+            timeWithCrowding.build({
+              id: "headway",
+              time: { type: "headway", range: { lo: 10, hi: 15 } },
+              time_in_epoch: undefined,
+            }),
+          ]),
+        ]),
+      ];
+
+      expect(trimSections(sections)).toMatchObject([
+        {
+          rows: {
+            aboveFold: [
+              { times_with_crowding: [{ id: "1" }] },
+              { times_with_crowding: [{ id: "2" }] },
+              { times_with_crowding: [{ id: "overnight" }] },
             ],
           },
         },
       ]);
     });
 
-    test("keeps displayed countdowns at the two-minute boundary while trimming later times", () => {
+    test("uses the current displayed countdown at the two-minute boundary", () => {
       jest.setSystemTime(new Date(now.getTime() + 30_000));
 
       const approaching = countdown(3);
@@ -648,15 +681,13 @@ describe("trimSections", () => {
               },
               { route: { text: "B" }, times_with_crowding: [{ id: "4" }] },
             ],
-            belowFold: [
-              { route: { text: "B" }, times_with_crowding: [{ id: "10" }] },
-            ],
+            belowFold: [],
           },
         },
       ]);
     });
 
-    test("moves destination rows into Later during repeated trims", () => {
+    test("moves only a destination's final countdown into Later", () => {
       const initialSections = [
         busDepartureSection([
           departureRowWithRouteAndHeadsign("A", [countdown(1), countdown(10)]),
@@ -671,15 +702,11 @@ describe("trimSections", () => {
       expect(sectionsAfterOneTrim).toMatchObject([
         {
           rows: {
+            belowFold: [],
             aboveFold: [
-              {
-                route: { text: "A" },
-                times_with_crowding: [{ id: "1" }, { id: "10" }],
-              },
+              { route: { text: "A" }, times_with_crowding: [{ id: "1" }] },
               { route: { text: "B" } },
-            ],
-            belowFold: [
-              { route: { text: "C" }, times_with_crowding: [{ id: "20" }] },
+              { route: { text: "C" } },
             ],
           },
         },
@@ -688,13 +715,10 @@ describe("trimSections", () => {
         {
           rows: {
             aboveFold: [
-              {
-                route: { text: "A" },
-                times_with_crowding: [{ id: "1" }, { id: "10" }],
-              },
+              { route: { text: "A" }, times_with_crowding: [{ id: "1" }] },
+              { route: { text: "B" }, times_with_crowding: [{ id: "5" }] },
             ],
             belowFold: [
-              { route: { text: "B" }, times_with_crowding: [{ id: "5" }] },
               { route: { text: "C" }, times_with_crowding: [{ id: "20" }] },
             ],
           },
@@ -714,7 +738,7 @@ describe("trimSections", () => {
       });
     });
 
-    test("trims separate rows for the same route and destination", () => {
+    test("counts the same route and destination across separate rows", () => {
       const aFirst = departureRowWithRouteAndHeadsign("A", [countdown(1)]);
       const aSecond = departureRowWithRouteAndHeadsign("A", [countdown(10)]);
 
@@ -736,37 +760,34 @@ describe("trimSections", () => {
           rows: {
             aboveFold: [
               { route: { text: "A" }, times_with_crowding: [{ id: "1" }] },
-              { route: { text: "A" }, times_with_crowding: [{ id: "10" }] },
-            ],
-            belowFold: [
               { route: { text: "B" }, times_with_crowding: [{ id: "20" }] },
             ],
+            belowFold: [],
           },
         },
       ]);
     });
 
-    test("moves complete destination rows across repeated trims", () => {
+    test("moves just the final countdown after earlier cuts from that destination", () => {
       const departureSection = toDepartureSection(
         normalSection.build({
           mode: "bus",
           layout: { max: 1, include_later: true },
           rows: [
+            departureRowWithRouteAndHeadsign("B", [countdown(1)]),
             departureRowWithRouteAndHeadsign("A", [
               countdown(3),
               countdown(20),
             ]),
-            departureRowWithRouteAndHeadsign("B", [countdown(1)]),
           ],
         }),
       );
       const [trimmedSection] = trimSections(trimSections([departureSection]));
       expect(trimmedSection).toMatchObject({
         rows: {
-          aboveFold: [{ route: { text: "A" } }],
+          aboveFold: [{ route: { text: "B" } }],
           belowFold: [
-            { route: { text: "A" }, times_with_crowding: [{ id: "20" }] },
-            { route: { text: "B" }, times_with_crowding: [{ id: "1" }] },
+            { route: { text: "A" }, times_with_crowding: [{ id: "3" }] },
           ],
         },
       });
@@ -778,7 +799,7 @@ describe("trimSections", () => {
       ["headway", { type: "headway", range: { lo: 10, hi: 15 } }],
       ["text", { type: "text", text: "Now" }],
       ["overnight", { type: "overnight", with_text: true }],
-    ])("moves a final %s row into Later", (_name, time) => {
+    ])("drops a final %s rather than adding it to Later", (_name, time) => {
       const first = countdown(1);
       if (time.type === "text") {
         first.time_in_epoch = now.getTime() / 1000;
@@ -803,45 +824,13 @@ describe("trimSections", () => {
         {
           rows: {
             aboveFold: [{ times_with_crowding: [{ id: "1" }] }],
-            belowFold: [
-              {
-                route: { text: "B" },
-                times_with_crowding: [{ id: "non-countdown" }],
-              },
-            ],
+            belowFold: [],
           },
         },
       ]);
     });
 
-    test("preserves the server's priority order for untimed items", () => {
-      const headway = timeWithCrowding.build({
-        id: "headway",
-        time: { type: "headway", range: { lo: 10, hi: 15 } },
-        time_in_epoch: undefined,
-      });
-      const status = timeWithCrowding.build({
-        id: "status",
-        time: { type: "status", pages: ["Delayed"] },
-        time_in_epoch: undefined,
-      });
-      const result = trimSections([
-        busDepartureSection([
-          departureRowWithRouteAndHeadsign("A", [status]),
-          departureRowWithRouteAndHeadsign("B", [headway]),
-        ]),
-      ]);
-      expect(result).toMatchObject([
-        {
-          rows: {
-            aboveFold: [{ times_with_crowding: [{ id: "status" }] }],
-            belowFold: [{ times_with_crowding: [{ id: "headway" }] }],
-          },
-        },
-      ]);
-    });
-
-    test("trims final countdowns when Later is disabled", () => {
+    test("drops final countdowns when Later is disabled", () => {
       const result = trimSections([
         busDepartureSection(
           [
@@ -855,7 +844,7 @@ describe("trimSections", () => {
         {
           rows: {
             aboveFold: [{ times_with_crowding: [{ id: "1" }] }],
-            belowFold: [{ times_with_crowding: [{ id: "5" }] }],
+            belowFold: [],
           },
         },
       ]);
