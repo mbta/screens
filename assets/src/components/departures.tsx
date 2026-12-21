@@ -5,14 +5,14 @@ import {
   useRef,
   useState,
 } from "react";
-import weakKey from "weak-key";
 
 import { NormalSection } from "./departures/normal_section";
+import { Section, toDepartureSection } from "./departures/section";
 import {
-  Section,
-  trimSections,
-  toDepartureSection,
-} from "./departures/section";
+  advanceLayoutFit,
+  startLayoutFit,
+  type LayoutFitSearch,
+} from "./departures/layout_fit";
 
 import { report } from "Util/sentry";
 import { hasOverflowY } from "Util/utils";
@@ -25,6 +25,7 @@ type Departures = {
 
 const Departures: ComponentType<Departures> = ({ sections }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const layoutFitSearch = useRef<LayoutFitSearch | null>(null);
   const initialSections = useMemo(
     () => sections.map(toDepartureSection),
     [sections],
@@ -32,11 +33,11 @@ const Departures: ComponentType<Departures> = ({ sections }) => {
   const [departureSections, setDepartureSections] = useState(initialSections);
 
   // Restart trimming if the original sections are changed (i.e. new data).
-  useLayoutEffect(
+  useLayoutEffect(() => {
+    layoutFitSearch.current = null;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    () => setDepartureSections(initialSections),
-    [initialSections],
-  );
+    setDepartureSections(initialSections);
+  }, [initialSections]);
 
   // Iteratively trim sections, including when children change size after mount.
   useLayoutEffect(() => {
@@ -46,14 +47,25 @@ const Departures: ComponentType<Departures> = ({ sections }) => {
     }
 
     const trimOverflow = () => {
-      if (hasOverflowY(container)) {
-        const newSections = trimSections(departureSections);
+      const overflowing = hasOverflowY(container);
+      const currentLayoutFit = layoutFitSearch.current;
 
-        if (departureSections !== newSections) {
-          setDepartureSections(newSections);
-        } else {
-          report("warning", "layout failed: departures will overflow");
-        }
+      if (!currentLayoutFit && !overflowing) {
+        // We've never had to trim as a result of overflow, and don't have
+        // any overflow at preset, so we can return
+        return;
+      }
+
+      const layoutFitResult = currentLayoutFit
+        ? advanceLayoutFit(departureSections, overflowing, currentLayoutFit)
+        : startLayoutFit(departureSections);
+      layoutFitSearch.current = layoutFitResult.remainingSearches;
+
+      for (const warning of layoutFitResult.warnings) {
+        report("warning", warning);
+      }
+      if (layoutFitResult.sections !== departureSections) {
+        setDepartureSections(layoutFitResult.sections);
       }
     };
 
@@ -73,18 +85,18 @@ const Departures: ComponentType<Departures> = ({ sections }) => {
 
   return (
     <div className="departures-container" ref={ref}>
-      {departureSections.map((section) => {
+      {departureSections.map((section, index) => {
         switch (section.type) {
           case "overnight_section": {
-            return <OvernightSection {...section} key={weakKey(section)} />;
+            return <OvernightSection {...section} key={index} />;
           }
 
           case "no_service_section": {
-            return <NoServiceSection {...section} key={weakKey(section)} />;
+            return <NoServiceSection {...section} key={index} />;
           }
 
           case "folded_section": {
-            return <NormalSection {...section} key={weakKey(section)} />;
+            return <NormalSection {...section} key={index} />;
           }
         }
       })}
