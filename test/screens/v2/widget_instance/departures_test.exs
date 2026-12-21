@@ -1081,7 +1081,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                Departures.serialize_section(section, bus_shelter_screen, now, false)
     end
 
-    test "groups only consecutive bus departures by pill and headsign",
+    test "groups bus departures by pill and headsign",
          %{bus_shelter_screen: screen, now: now} do
       route_a = route(id: "15", type: :bus)
       route_b = route(id: "44", type: :bus)
@@ -1102,7 +1102,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                  %{
                    route: %{color: :yellow, text: "15", type: :text},
                    headsign: %{headsigns: ["Ruggles"]},
-                   times_with_crowding: [%{id: "a1"}]
+                   times_with_crowding: [%{id: "a1"}, %{id: "a2"}, %{id: "a4"}]
                  },
                  %{
                    route: %{color: :yellow, text: "44", type: :text},
@@ -1111,24 +1111,63 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                  },
                  %{
                    route: %{text: "15"},
-                   headsign: %{headsigns: ["Ruggles"]},
-                   times_with_crowding: [%{id: "a2"}]
-                 },
-                 %{
-                   route: %{text: "15"},
                    headsign: %{headsigns: ["Nubian"]},
                    times_with_crowding: [%{id: "a3"}]
-                 },
-                 %{
-                   route: %{text: "15"},
-                   headsign: %{headsigns: ["Ruggles"]},
-                   times_with_crowding: [%{id: "a4"}]
                  }
                ]
              } = Departures.serialize_section(section, screen, now)
     end
 
-    test "preserves the order of interleaved bus departures",
+    test "limits bus destinations after grouping rather than individual departures", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      back_bay = route(id: "39", type: :bus)
+      city_point = route(id: "9", type: :bus)
+
+      repeated_departures =
+        for minute <- 1..15 do
+          build_departure(
+            "39-#{minute}",
+            back_bay,
+            DateTime.add(now, minute, :minute),
+            "Back Bay"
+          )
+        end
+
+      rows =
+        repeated_departures ++
+          [build_departure("9-10", city_point, DateTime.add(now, 10, :minute), "City Point")]
+
+      assert %{
+               rows: [
+                 %{route: %{text: "39"}, times_with_crowding: back_bay_times},
+                 %{route: %{text: "9"}, times_with_crowding: [%{id: "9-10"}]}
+               ]
+             } = Departures.serialize_section(bus_section(rows, :destination), screen, now)
+
+      assert length(back_bay_times) == 15
+    end
+
+    test "limits bus sections to 15 grouped rows", %{bus_shelter_screen: screen, now: now} do
+      rows =
+        for minute <- 1..16 do
+          build_departure(
+            "departure-#{minute}",
+            route(id: "#{minute}", type: :bus),
+            DateTime.add(now, minute, :minute)
+          )
+        end
+        |> Enum.reverse()
+
+      assert %{rows: serialized_rows} =
+               Departures.serialize_section(bus_section(rows), screen, now)
+
+      assert length(serialized_rows) == 15
+      refute Enum.any?(serialized_rows, &(&1.route.text == "16"))
+    end
+
+    test "sorts and groups bus departures by first departure time",
          %{bus_shelter_screen: screen, now: now} do
       bus_22 = route(id: "22", type: :bus)
       bus_29 = route(id: "29", type: :bus)
@@ -1146,18 +1185,32 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       ]
 
       assert %{
+               mode: :bus,
                rows: [
-                 %{route: %{text: "22"}, times_with_crowding: [%{id: "22-31"}]},
-                 %{route: %{text: "29"}, times_with_crowding: [%{id: "29-10"}]},
-                 %{route: %{text: "22"}, times_with_crowding: [%{id: "22-2"}]},
-                 %{route: %{text: "44"}, times_with_crowding: [%{id: "44-21"}]},
-                 %{route: %{text: "29"}, times_with_crowding: [%{id: "29-28"}]},
-                 %{route: %{text: "22"}, times_with_crowding: [%{id: "22-28"}]}
+                 %{
+                   route: %{text: "22"},
+                   times_with_crowding: [
+                     %{id: "22-2", time: %{minutes: 2}},
+                     %{id: "22-28", time: %{minutes: 28}},
+                     %{id: "22-31", time: %{minutes: 31}}
+                   ]
+                 },
+                 %{
+                   route: %{text: "29"},
+                   times_with_crowding: [
+                     %{id: "29-10", time: %{minutes: 10}},
+                     %{id: "29-28", time: %{minutes: 28}}
+                   ]
+                 },
+                 %{
+                   route: %{text: "44"},
+                   times_with_crowding: [%{id: "44-21", time: %{minutes: 21}}]
+                 }
                ]
              } = Departures.serialize_section(bus_section(rows), screen, now)
     end
 
-    test "serializes bus countdowns and absolute times in row order", %{
+    test "orders bus countdowns and absolute times chronologically within and across groups", %{
       bus_shelter_screen: screen,
       now: now
     } do
@@ -1194,32 +1247,26 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                rows: [
                  %{
                    route: %{text: "15"},
-                   times_with_crowding: [%{id: "scheduled-15", time: %{type: :timestamp}}]
+                   times_with_crowding: [
+                     %{id: "now-15", time: %{type: :text}},
+                     %{id: "scheduled-15", time: %{type: :timestamp}},
+                     %{id: "countdown-15", time: %{type: :minutes}},
+                     %{id: "later-15", time: %{type: :minutes}}
+                   ]
                  },
                  %{
                    route: %{text: "44"},
                    times_with_crowding: [%{id: "scheduled-44", time: %{type: :timestamp}}]
                  },
                  %{
-                   route: %{text: "15"},
-                   times_with_crowding: [
-                     %{id: "countdown-15", time: %{type: :minutes}},
-                     %{id: "now-15", time: %{type: :text}}
-                   ]
-                 },
-                 %{
                    route: %{text: "45"},
                    times_with_crowding: [%{id: "countdown-45", time: %{type: :minutes}}]
-                 },
-                 %{
-                   route: %{text: "15"},
-                   times_with_crowding: [%{id: "later-15", time: %{type: :minutes}}]
                  }
                ]
              } = Departures.serialize_section(section, screen, now)
     end
 
-    test "preserves bus departure, headway, special trip, and alert row order",
+    test "sorts bus departures around matching headway and special trip rows",
          %{bus_shelter_screen: screen, now: now} do
       bus_15 = route(id: "15", type: :bus)
       bus_44 = route(id: "44", type: :bus)
@@ -1279,32 +1326,28 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       assert %{
                type: :normal_section,
                rows: [
+                 %{type: :alert_row},
                  %{
                    route: %{text: "15"},
                    headsign: %{headsigns: ["Ruggles"]},
-                   times_with_crowding: [%{id: "a1"}]
+                   times_with_crowding: [
+                     %{id: "a1"},
+                     %{id: "a2"},
+                     %{id: "a3"},
+                     %{id: "a4"},
+                     %{id: "a5"},
+                     %{id: "a6"}
+                   ]
                  },
                  %{route: %{text: "44"}, times_with_crowding: [%{id: "b1"}]},
-                 %{
-                   route: %{text: "15"},
-                   headsign: %{headsigns: ["Ruggles"]},
-                   times_with_crowding: [%{id: "a2"}]
-                 },
-                 %{times_with_crowding: [%{time: %{type: :headway}}]},
-                 %{
-                   route: %{text: "15"},
-                   times_with_crowding: [%{id: "a3"}, %{id: "a4"}]
-                 },
                  %{is_first_trip: true, times_with_crowding: [%{id: "first"}]},
-                 %{route: %{text: "15"}, times_with_crowding: [%{id: "a5"}]},
                  %{times_with_crowding: [%{id: "ended", time: %{type: :overnight}}]},
-                 %{route: %{text: "15"}, times_with_crowding: [%{id: "a6"}]},
-                 %{type: :alert_row}
+                 %{times_with_crowding: [%{time: %{type: :headway}}]}
                ]
              } = Departures.serialize_section(section, screen, now)
     end
 
-    test "preserves notices, untimed rows, alerts, and departures in row order",
+    test "orders alert rows before departures and untimed rows after",
          %{bus_shelter_screen: screen, now: now} do
       route = route(id: "15", type: :bus)
 
@@ -1349,17 +1392,17 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
 
       assert %{
                rows: [
-                 %{type: :notice_row},
-                 %{times_with_crowding: [%{time: %{type: :headway}}]},
-                 %{times_with_crowding: [%{time: %{type: :overnight}}]},
                  %{type: :alert_row},
-                 %{times_with_crowding: [%{id: "a1"}]}
+                 %{times_with_crowding: [%{id: "a1"}]},
+                 %{times_with_crowding: [%{time: %{type: :overnight}}]},
+                 %{times_with_crowding: [%{time: %{type: :headway}}]},
+                 %{type: :notice_row}
                ]
              } = Departures.serialize_section(section, screen, now)
     end
   end
 
-  describe "group_consecutive_departures/2" do
+  describe "group_consecutive_departures/3" do
     setup do
       %{
         bus_shelter_screen: %Screen{
@@ -1418,7 +1461,9 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
 
       departures = [d1, d2, d3, d4, d5, d6, d7]
       expected = [[d1, d2], [d3], [d4], [d5], [d6, d7]]
-      assert expected == Departures.group_consecutive_departures(departures, bus_shelter_screen)
+
+      assert expected ==
+               Departures.group_consecutive_departures(departures, bus_shelter_screen, :bus)
     end
 
     test "groups departures and ignores notices", %{bus_shelter_screen: bus_shelter_screen} do
@@ -1438,29 +1483,31 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
 
       departures = [d1, d2, d3, n1]
       expected = [[d1, d2], [d3], [n1]]
-      assert expected == Departures.group_consecutive_departures(departures, bus_shelter_screen)
+
+      assert expected ==
+               Departures.group_consecutive_departures(departures, bus_shelter_screen, :bus)
     end
 
-    test "keeps departures ungrouped for DUPs", %{dup_screen: dup_screen} do
+    test "keeps departures ungrouped for DUPs for ferry", %{dup_screen: dup_screen} do
       d1 = %Departure{
-        prediction: %Prediction{route: %Route{id: "1"}, trip: %Trip{headsign: "Nubian"}}
+        prediction: %Prediction{route: %Route{id: "r1"}, trip: %Trip{headsign: "Dock1"}}
       }
 
       d2 = %Departure{
-        prediction: %Prediction{route: %Route{id: "1"}, trip: %Trip{headsign: "Nubian"}}
+        prediction: %Prediction{route: %Route{id: "r1"}, trip: %Trip{headsign: "Dock1"}}
       }
 
       d3 = %Departure{
-        schedule: %Schedule{route: %Route{id: "22"}, trip: %Trip{headsign: "Ruggles"}}
+        schedule: %Schedule{route: %Route{id: "r2"}, trip: %Trip{headsign: "Dock2"}}
       }
 
       d4 = %Departure{
-        schedule: %Schedule{route: %Route{id: "22"}, trip: %Trip{headsign: "Ruggles"}}
+        schedule: %Schedule{route: %Route{id: "r2"}, trip: %Trip{headsign: "Dock2"}}
       }
 
       departures = [d1, d2, d3, d4]
       expected = [[d1], [d2], [d3], [d4]]
-      assert expected == Departures.group_consecutive_departures(departures, dup_screen)
+      assert expected == Departures.group_consecutive_departures(departures, dup_screen, :ferry)
     end
 
     test "never groups headways or special trips with matching departures or each other", %{
@@ -1474,7 +1521,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       service_ended = {%Schedule{route: route, trip: trip}, :service_ended}
       rows = [departure, departure, headway, headway, first_trip, service_ended, departure]
 
-      assert Departures.group_consecutive_departures(rows, screen) == [
+      assert Departures.group_consecutive_departures(rows, screen, :gl) == [
                [departure, departure],
                [headway],
                [headway],
