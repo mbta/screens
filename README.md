@@ -37,6 +37,10 @@ The DUP screens require the client app to be packaged into a single HTML file ra
 
 You can find instructions on the DUP packaging process [here](assets/src/components/dup/README.md).
 
+## Updating Elevator Data
+
+To update elevator data, [follow the instructions](scripts/format_elevator_data.exs) in the `format_elevator_data` script
+
 ## Version upgrade guide
 
 You can find some hopefully useful notes on upgrading the project's Elixir version, and possibly other upgrades, [here](docs/version_upgrade.md).

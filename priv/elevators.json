@@ -476,12 +476,12 @@
   },
   "780": {
     "alternate_ids": [],
-    "category": 100,
+    "category": 2,
     "summary": null
   },
   "781": {
     "alternate_ids": [],
-    "category": 100,
+    "category": 2,
     "summary": null
   },
   "782": {
@@ -493,6 +493,11 @@
     "alternate_ids": [],
     "category": 2,
     "summary": "Use the elevator at the 45 Shrewsbury St. parking lot entrance for accessible access to the platform."
+  },
+  "790": {
+    "alternate_ids": [],
+    "category": 4,
+    "summary": "Use a shuttle bus to Jackson Square, or take bus route 22 to Roxbury Crossing. To request the shuttle bus, find station personnel or use a station call box."
   },
   "802": {
     "alternate_ids": [
@@ -699,11 +704,10 @@
   },
   "846": {
     "alternate_ids": [
-      "845",
-      "847"
+      "790"
     ],
-    "category": 4,
-    "summary": "Use shuttle bus to/from Stony Brook."
+    "category": 1,
+    "summary": "Please use nearby elevator 790."
   },
   "847": {
     "alternate_ids": [

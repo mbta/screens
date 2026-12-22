@@ -4,7 +4,7 @@
 # https://docs.google.com/spreadsheets/d/1lHogme-2SuDSgjrRK52k7yVgSFK-v_LMmUfkYgBJjIU/edit?gid=59591443
 
 # To use this script:
-# 1. Download the spreadsheet above to a temporary directory
+# 1. Download the spreadsheet above to a temporary directory as a CSV
 # 2. Run `elixir scripts/format_elevator_data.exs --path <path_to_csv>`
 
 Mix.install([{:jason, "~> 1.4"}, {:csv, "~> 3.2"}])
