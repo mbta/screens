@@ -5,6 +5,9 @@ defmodule Screens.Config.Backup.Store.Local do
 
   @behaviour Screens.Config.Backup.Store
 
+  # Arbitrary limit for number of backup JSON files to keep locally.
+  @max_local_backups 30
+
   @impl true
   def fetch_latest(_environment_name) do
     case File.read(backup_path()) do
@@ -41,8 +44,11 @@ defmodule Screens.Config.Backup.Store.Local do
 
   @impl true
   def put_daily(file_contents, date) do
-    environment = Application.get_env(:screens, :environment_name)
-    path = Path.join(daily_directory(environment), "#{date}.json")
+    directory = daily_directory(Application.get_env(:screens, :environment_name))
+    path = Path.join(directory, "#{date}.json")
+
+    # Log warnings if old backups fail to be removed, but don't stop the process
+    :ok = prune_old_backups(directory)
 
     write(path, file_contents)
   end
@@ -54,6 +60,33 @@ defmodule Screens.Config.Backup.Store.Local do
     else
       {:error, _} -> :error
     end
+  end
+
+  # In deployed environments, we automatically prune old backups using S3 lifecycle policies.
+  # To keep local backups manageable as well, we need to manually prune them.
+  @spec prune_old_backups(String.t()) :: :ok
+  defp prune_old_backups(directory) do
+    directory
+    |> Path.join("*.json")
+    |> Path.wildcard()
+    |> Enum.flat_map(fn file ->
+      case File.stat(file, time: :posix) do
+        {:ok, %File.Stat{type: :regular, mtime: mtime}} -> [{file, mtime}]
+        _ -> []
+      end
+    end)
+    |> Enum.sort_by(fn {_file, mtime} -> mtime end, :desc)
+    |> Enum.drop(@max_local_backups)
+    |> Enum.each(fn {file, _mtime} ->
+      case File.rm(file) do
+        :ok ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          Logster.warning("Failed to remove old backup #{file}: #{inspect(reason)}")
+          {:cont, :ok}
+      end
+    end)
   end
 
   defp backup_path do
