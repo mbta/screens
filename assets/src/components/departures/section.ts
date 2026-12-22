@@ -365,6 +365,14 @@ const hasLaterFirstCountdown = (
   { items }: RouteBasedDepartures,
   now: Date,
 ): boolean => {
+  const hasZeroMinuteCountdown = items.some(
+    ({ time }) =>
+      time.time?.type === "text" && time.time.text.toLowerCase() === "now",
+  );
+  if (hasZeroMinuteCountdown) {
+    return false;
+  }
+
   const firstCountdown = items
     .filter(({ time }) => time.time?.type === "minutes")
     .reduce<RouteDepartureItem | undefined>(
