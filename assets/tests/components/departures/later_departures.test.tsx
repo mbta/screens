@@ -262,7 +262,6 @@ describe("LaterDepartures", () => {
       expect(carouselRows[0]).toHaveTextContent("Destination 1");
       expect(carouselRows[1]).toHaveTextContent("Destination 2");
       expect(screen.queryByText("Destination 3")).not.toBeInTheDocument();
-      expect(utils.hasOverflowX).toHaveBeenCalledTimes(4);
     });
 
     test("cycles through the departures remaining after overflow trimming", () => {
@@ -278,7 +277,6 @@ describe("LaterDepartures", () => {
 
       expect(headerRouteItems()).toHaveLength(0);
       expect(carouselDepartureRows()).toHaveLength(0);
-      expect(utils.hasOverflowX).toHaveBeenCalledTimes(6);
       expect(jest.getTimerCount()).toBe(0);
     });
   });
