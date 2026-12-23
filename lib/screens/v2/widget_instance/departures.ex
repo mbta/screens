@@ -710,7 +710,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
   @spec maybe_group_departure_rows_by_route([serialized_normal_section_row()], Screen.t()) ::
           [[serialized_normal_section_row()]]
   defp maybe_group_departure_rows_by_route(rows, %Screen{app_id: :dup_v2}),
-    do: Enum.chunk_by(rows, fn _ -> make_ref() end)
+    do: Enum.map(rows, &[&1])
 
   defp maybe_group_departure_rows_by_route(rows, _screen), do: group_departure_rows_by_route(rows)
 
@@ -757,7 +757,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
   def group_consecutive_departures(rows, screen)
 
   def group_consecutive_departures(rows, %Screen{app_id: :dup_v2}) do
-    Enum.chunk_by(rows, fn _ -> make_ref() end)
+    Enum.map(rows, &[&1])
   end
 
   def group_consecutive_departures(rows, _screen) do
