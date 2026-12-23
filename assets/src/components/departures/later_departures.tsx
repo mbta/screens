@@ -25,7 +25,7 @@ const MAX_LATER_DEPARTURES = 5;
 // "Magic" number carried over from Solari. Prevents a Later Departures
 // component from paging through departures very slowly when there are only a
 // few later departures
-const MAX_PAGE_RATE_MS = 3750;
+export const MAX_PAGE_RATE_MS = 3750;
 
 const refreshRateMs = () =>
   parseFloat(fetchDatasetValue("refreshRate")) * 1_000;
