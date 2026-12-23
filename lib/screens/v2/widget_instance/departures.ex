@@ -1305,4 +1305,10 @@ defmodule Screens.V2.WidgetInstance.Departures do
 
   defp hash_and_encode(departure_to_encode),
     do: :crypto.hash(:md5, departure_to_encode) |> Base.encode64()
+
+  @doc """
+  Exposes the maximum number of rows per section
+  """
+  @spec max_rows_per_section() :: non_neg_integer()
+  def max_rows_per_section, do: @max_rows_per_section
 end
