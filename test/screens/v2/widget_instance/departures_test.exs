@@ -1125,8 +1125,10 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       back_bay = route(id: "39", type: :bus)
       city_point = route(id: "9", type: :bus)
 
+      max_rows_per_section = Departures.max_rows_per_section()
+
       repeated_departures =
-        for minute <- 1..15 do
+        for minute <- 1..max_rows_per_section do
           build_departure(
             "39-#{minute}",
             back_bay,
@@ -1146,12 +1148,18 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                ]
              } = Departures.serialize_section(bus_section(rows, :destination), screen, now)
 
-      assert length(back_bay_times) == 15
+      assert max_rows_per_section >= 1
+      assert length(back_bay_times) == max_rows_per_section
     end
 
-    test "limits bus sections to 15 grouped rows", %{bus_shelter_screen: screen, now: now} do
+    test "limits bus sections to @max_rows_per_section grouped rows", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      max_rows_per_section = Departures.max_rows_per_section()
+
       rows =
-        for minute <- 1..16 do
+        for minute <- 1..(max_rows_per_section + 1) do
           build_departure(
             "departure-#{minute}",
             route(id: "#{minute}", type: :bus),
@@ -1163,7 +1171,8 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       assert %{rows: serialized_rows} =
                Departures.serialize_section(bus_section(rows), screen, now)
 
-      assert length(serialized_rows) == 15
+      assert max_rows_per_section >= 1
+      assert length(serialized_rows) == max_rows_per_section
       refute Enum.any?(serialized_rows, &(&1.route.text == "16"))
     end
 
