@@ -9,8 +9,10 @@ import {
   test,
 } from "@jest/globals";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
-import LaterDepartures from "Components/departures/later_departures";
-import type DepartureRow from "Components/departures/departure_row";
+import LaterDepartures, {
+  MAX_PAGE_RATE_MS,
+} from "Components/departures/later_departures";
+import DepartureRow from "Components/departures/departure_row";
 import { Provider as CurrentPageProvider } from "Context/current_page_provider";
 import * as dataset from "Util/dataset";
 import * as utils from "Util/utils";
@@ -60,7 +62,7 @@ describe("LaterDepartures", () => {
    */
   const carouselDepartureRows = () =>
     screen.queryAllByText(/^Destination \d+$/).map((destination) => {
-      const carouselRow = destination.closest(".departure-row");
+      const carouselRow = destination.closest<HTMLElement>(".departure-row");
       if (!carouselRow) {
         throw new Error("Missing departure row");
       }
@@ -182,12 +184,12 @@ describe("LaterDepartures", () => {
       expect(carousel).toHaveStyle("--later-departures-offset: 0");
     });
 
-    test("caps the page interval at 3750ms for a long refresh cycle", () => {
+    test(`caps the page interval at ${MAX_PAGE_RATE_MS}ms for a long refresh cycle`, () => {
       mockRefreshRate("30");
       render(<LaterDepartures rows={buildRows(2)} />);
       const headerItems = headerRouteItems();
 
-      advance(3749);
+      advance(MAX_PAGE_RATE_MS - 1);
       expect(headerItems[0]).toHaveClass(selectedRouteClass);
 
       advance(1);
@@ -195,31 +197,57 @@ describe("LaterDepartures", () => {
     });
 
     test("keeps live departure times visible when the screen page changes", () => {
-      const rows = buildRows(1);
-      rows[0] = {
-        ...rows[0],
+      const controlRow = departureRow.build({
         times_with_crowding: [
           {
-            id: "time-1",
-            time: { type: "text", text: "Live departure" },
-            scheduled_time: { type: "text", text: "Scheduled departure" },
+            id: "control-time",
+            time: { type: "text", text: "Control live" },
+            scheduled_time: { type: "text", text: "Control scheduled" },
             time_in_epoch: 0,
             is_live: true,
             crowding: null,
           },
         ],
-      };
+      });
+      const laterRow = departureRow.build({
+        times_with_crowding: [
+          {
+            id: "later-time",
+            time: { type: "text", text: "Later live" },
+            scheduled_time: { type: "text", text: "Later scheduled" },
+            time_in_epoch: 0,
+            is_live: true,
+            crowding: null,
+          },
+        ],
+      });
       render(
         <CurrentPageProvider>
-          <LaterDepartures rows={rows} />
+          <div data-testid="paging-control">
+            <DepartureRow {...controlRow} enableTimePaging={true} />
+          </div>
+          <div data-testid="later-departures">
+            <LaterDepartures rows={[laterRow]} />
+          </div>
         </CurrentPageProvider>,
       );
 
-      expect(screen.getByText("Live departure")).toBeVisible();
+      const control = within(screen.getByTestId("paging-control"));
+      const later = within(screen.getByTestId("later-departures"));
+      expect(control.getByText("Control live")).toBeVisible();
+      expect(later.getByText("Later live")).toBeVisible();
 
-      advance(3750);
-      expect(screen.getByText("Live departure")).toBeVisible();
-      expect(screen.queryByText("Scheduled departure")).not.toBeInTheDocument();
+      advance(MAX_PAGE_RATE_MS);
+      expect(control.getByText("Control scheduled")).toBeVisible();
+      expect(control.queryByText("Control live")).not.toBeInTheDocument();
+      expect(later.getByText("Later live")).toBeVisible();
+      expect(later.queryByText("Later scheduled")).not.toBeInTheDocument();
+
+      advance(MAX_PAGE_RATE_MS);
+      expect(control.getByText("Control live")).toBeVisible();
+      expect(later.getByText("Later live")).toBeVisible();
+      expect(control.queryByText("Control scheduled")).not.toBeInTheDocument();
+      expect(later.queryByText("Later scheduled")).not.toBeInTheDocument();
     });
   });
 
@@ -267,7 +295,7 @@ describe("LaterDepartures", () => {
     test("cycles through the departures remaining after overflow trimming", () => {
       renderOverflowingHeader();
 
-      advance(3750);
+      advance(MAX_PAGE_RATE_MS);
       expect(headerRouteItems()[1]).toHaveClass(selectedRouteClass);
     });
 
