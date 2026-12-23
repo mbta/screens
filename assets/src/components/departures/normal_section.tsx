@@ -10,9 +10,28 @@ import { classWithModifier } from "Util/utils";
 import { Mode } from "Components/departures/mode";
 
 export type Layout = {
+  /**
+   * The “preferred” number of departures to show.
+   * A section may show more departures (up to max) if there is extra space, or
+   * may show less (as little as 1) if there isn’t enough space for all
+   * sections to get their preferred number. When `null`, the preferred sizes
+   * of other sections will take precedence over this one.
+   */
   base: number | null;
+  /**
+   * The maximum number of departures to show. A value of `null` means there is
+   * no upper limit of departures to show.
+   */
   max: number | null;
+  /**
+   * @deprecated This value will default to 1 once all departure grouping work
+   * is complete
+   */
   min: number;
+  /**
+   * When `true` "Later Departures" may be shown on the screen. However, `true`
+   * does not mean "Later Departures" will definitely be shown.
+   */
   include_later: boolean;
 };
 
@@ -24,9 +43,14 @@ export type Row =
 export type NormalSection = {
   layout: Layout;
   header: Header;
+  /**
+   * @deprecated This value will be removed once all departure grouping work
+   * is complete.
+   */
   grouping_type: GroupingType;
   rows: Row[];
-  // TODO(dept_group): remove undefined once we've rolled out departure grouping fully
+  // The `params` field on a Screen configuration can be `nil`. As a result,
+  // the `mode` value may not be set.
   mode: Mode | undefined;
 };
 
@@ -34,21 +58,46 @@ export interface BaseFoldedSection {
   type: "folded_section";
   layout: Layout;
   header: Header;
+  /**
+   * @deprecated This value will be removed once all departure grouping work
+   * is complete.
+   */
   grouping_type: GroupingType;
+  // The `params` field on a Screen configuration can be `nil`. As a result,
+  // the `mode` value may not be set.
+  mode: Mode | undefined;
   rows: FoldedRows;
 }
 
 export interface FoldedDepartureGroupedSection extends BaseFoldedSection {
+  /**
+   * @deprecated
+   *
+   * How to group departures in a section. As `mode` is adopted across the codebase, this field
+   * will be used less until it is eventually removed.
+   */
   grouping_type: "destination";
   direction_trim_priority: 0 | 1;
 }
 
 interface FoldedNormalSection extends BaseFoldedSection {
+  /**
+   * @deprecated
+   *
+   * How to group departures in a section. As `mode` is adopted across the codebase, this field
+   * will be used less until it is eventually removed. During this transition, some sections may
+   * have their `grouping_type` set to "time", without adhering to the pre-existing semantics of
+   * time-based grouping.
+   */
   grouping_type: "time";
 }
 
 export type FoldedSection = FoldedNormalSection | FoldedDepartureGroupedSection;
 
+/**
+ * @deprecated This type will be removed once all departure grouping work is
+ * complete.
+ */
 type GroupingType = "time" | "destination";
 
 type FoldedRows = {
