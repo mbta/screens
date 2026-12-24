@@ -32,7 +32,7 @@
     "react": "^19.3.1",
     "react-diff-viewer-continued": "^4.4.0",
     "react-dom": "^19.3.1",
-    "react-dropzone": "^15.0.0",
+    "react-dropzone": "^20.2.3",
     "react-router": "^8.5.4",
     "swr": "^2.5.1",
     "weak-key": "^1.0.3"
