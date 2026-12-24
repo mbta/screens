@@ -19,6 +19,14 @@ const BOOLEAN_FILTERS = {
   false: (value: JSON) => !value,
 };
 
+/** Selectable options for text-based filters. */
+const TEXT_FILTER_OPERATORS = {
+  contains: { label: "contains", icon: "🔍" },
+  doesNotContain: { label: "does not contain", icon: "🚫" },
+} as const;
+
+type TextFilterOperator = keyof typeof TEXT_FILTER_OPERATORS;
+
 export const BooleanFilter: Filter = ({ update }) => (
   <select onChange={(e) => update(BOOLEAN_FILTERS[e.target.value])}>
     <option value="none"></option>
@@ -46,6 +54,8 @@ export const buildSelectFilter =
 
 export const JsonFilter: Filter = ({ update }) => {
   const [hasChanged, setHasChanged] = useState(false);
+  const [inputValue, setInputValue] = useState("");
+  const [operator, setOperator] = useState<TextFilterOperator>("contains");
 
   // Stringify JSON the same way as `JsonInput` so this filter effectively
   // searches through the visible contents of each input. This makes it more
@@ -53,46 +63,129 @@ export const JsonFilter: Filter = ({ update }) => {
   // search for headers that have a non-null audio override), though also means
   // it's not possible to match on a structure that spans multiple lines in the
   // formatted JSON.
-  const doUpdate = (inputValue) => {
+  const doUpdate = (
+    valueToFind: string,
+    searchOperator: TextFilterOperator,
+  ) => {
     update(
-      inputValue
-        ? (value) => JSON.stringify(value, null, 2).includes(inputValue)
-        : undefined,
+      buildTextFilter(valueToFind, searchOperator, (value, inputValue) =>
+        (JSON.stringify(value, null, 2) ?? "").includes(inputValue),
+      ),
     );
     setHasChanged(false);
   };
 
   return (
     <form
+      className="admin-editor__text-filter-form"
       onSubmit={(e) => {
-        doUpdate((e.target as HTMLFormElement).elements["input"].value);
+        doUpdate(inputValue, operator);
         e.preventDefault();
       }}
     >
-      <input
-        {...AUTOLESS_ATTRIBUTES}
-        className="admin-editor__json-filter"
-        name="input"
-        onBlur={(e) => doUpdate(e.target.value)}
-        onChange={() => setHasChanged(true)}
-        placeholder="Search"
+      <TextFilterOperatorSelect
+        value={operator}
+        onChange={(nextOperator) => {
+          setOperator(nextOperator);
+          doUpdate(inputValue, nextOperator);
+        }}
       />
-      {hasChanged && <button type="submit">🔎</button>}
+      <div className="admin-editor__text-filter-form__search">
+        <input
+          {...AUTOLESS_ATTRIBUTES}
+          className="admin-editor__json-filter"
+          name="input"
+          onBlur={(e) => doUpdate(e.target.value, operator)}
+          onChange={(e) => {
+            setInputValue(e.target.value);
+            setHasChanged(true);
+          }}
+          placeholder="Search"
+          value={inputValue}
+        />
+        {hasChanged && (
+          <button type="submit">{TEXT_FILTER_OPERATORS[operator].icon}</button>
+        )}
+      </div>
     </form>
   );
 };
 
-export const StringFilter: Filter = ({ update }) => (
-  <input
-    onChange={(e) =>
-      update(
-        e.target.value
-          ? (value) =>
-              typeof value === "string" &&
-              value.toLowerCase().includes(e.target.value.toLowerCase())
-          : undefined,
-      )
-    }
-    placeholder="Search"
-  />
+export const StringFilter: Filter = ({ update }) => {
+  const [inputValue, setInputValue] = useState("");
+  const [operator, setOperator] = useState<TextFilterOperator>("contains");
+
+  const doUpdate = (
+    valueToFind: string,
+    searchOperator: TextFilterOperator,
+  ) => {
+    const normalizedValueToFind = valueToFind.toLowerCase();
+
+    update(
+      buildTextFilter(
+        normalizedValueToFind,
+        searchOperator,
+        (value, normalizedInput) =>
+          typeof value === "string" &&
+          value.toLowerCase().includes(normalizedInput),
+      ),
+    );
+  };
+
+  return (
+    <div className="admin-editor__text-filter-form">
+      <TextFilterOperatorSelect
+        value={operator}
+        onChange={(nextOperator) => {
+          setOperator(nextOperator);
+          doUpdate(inputValue, nextOperator);
+        }}
+      />
+      <input
+        onChange={(e) => {
+          setInputValue(e.target.value);
+          doUpdate(e.target.value, operator);
+        }}
+        placeholder="Search"
+        value={inputValue}
+      />
+    </div>
+  );
+};
+
+const TextFilterOperatorSelect = ({
+  onChange,
+  value,
+}: {
+  onChange: (operator: TextFilterOperator) => void;
+  value: TextFilterOperator;
+}) => (
+  <select
+    value={value}
+    onChange={(e) => onChange(e.target.value as TextFilterOperator)}
+  >
+    {Object.entries(TEXT_FILTER_OPERATORS).map(
+      ([operator, { icon, label }]) => (
+        <option key={operator} value={operator}>
+          {label} {icon}
+        </option>
+      ),
+    )}
+  </select>
 );
+
+const buildTextFilter = (
+  inputValue: string,
+  operator: TextFilterOperator,
+  matches: (value: JSON, inputValue: string) => boolean,
+) =>
+  // Return a filter function if there's an input value. Otherwise, return undefined so nothing is filtered
+  inputValue
+    ? (value: JSON) =>
+        applyTextFilterOperator(matches(value, inputValue), operator)
+    : undefined;
+
+const applyTextFilterOperator = (
+  containsValue: boolean,
+  operator: TextFilterOperator,
+) => (operator === "contains" ? containsValue : !containsValue);
