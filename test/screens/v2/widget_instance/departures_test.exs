@@ -97,6 +97,34 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       }
     end
 
+    defp cr_departure(
+           id,
+           route,
+           departure_time,
+           headsign \\ "South Station",
+           direction_id \\ 1
+         ) do
+      %Departure{
+        prediction: %Prediction{
+          id: id,
+          departure_time: departure_time,
+          route: route,
+          trip: %Trip{headsign: headsign, direction_id: direction_id},
+          stop: %Stop{}
+        }
+      }
+    end
+
+    defp cr_section(rows, grouping_type \\ :time) do
+      %NormalSection{
+        rows: rows,
+        layout: %Layout{},
+        header: %Header{title: "Section Header"},
+        grouping_type: grouping_type,
+        mode: :cr
+      }
+    end
+
     test "returns serialized normal_section", %{bus_shelter_screen: bus_shelter_screen, now: now} do
       section = %NormalSection{rows: [], layout: %Layout{}, header: %Header{}}
 
@@ -405,6 +433,32 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                text: %{icon: :red, text: ["No service today"]},
                with_headsign: false
              } = Departures.serialize_section(section, dup_screen, now, false)
+    end
+
+    test "serializes CR no-service and overnight sections with and without a headsign", %{
+      dup_screen: screen,
+      now: now
+    } do
+      providence = route(id: "CR-Providence", type: :rail)
+      franklin = route(id: "CR-Franklin", type: :rail)
+
+      for {section_type, type, message} <- [
+            {NoServiceSection, :no_service_section, "No service today"},
+            {OvernightSection, :overnight_section, "Service ended"}
+          ],
+          routes <- [[providence], [providence, franklin]],
+          {headsign, expected_text, with_headsign} <- [
+            {nil, [message], false},
+            {"South Station", [%{format: :bold, text: "South Station"}], true}
+          ] do
+        section = struct(section_type, header: %Header{}, headsign: headsign, routes: routes)
+
+        assert %{
+                 type: ^type,
+                 text: %{icon: :cr, text: ^expected_text},
+                 with_headsign: ^with_headsign
+               } = Departures.serialize_section(section, screen, now, false)
+      end
     end
 
     test "serializes an image path for a no_service_section", %{
@@ -1151,10 +1205,14 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
              } = Departures.serialize_section(bus_section(rows, :destination), screen, now)
     end
 
-    test "keeps subway departures separate on DUPs", %{dup_screen: screen, now: now} do
+    test "keeps subway, light rail, and CR departures separate on DUPs", %{
+      dup_screen: screen,
+      now: now
+    } do
       for {mode, route_id, route_type} <- [
             {:rl, "Red", :subway},
-            {:gl, "Green-D", :light_rail}
+            {:gl, "Green-D", :light_rail},
+            {:cr, "CR-Providence", :rail}
           ] do
         route = route(id: route_id, type: route_type)
 
@@ -1470,6 +1528,559 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
                  %{type: :notice_row}
                ]
              } = Departures.serialize_section(section, screen, now)
+    end
+
+    test "serializes an empty CR normal section", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      assert %{
+               type: :normal_section,
+               rows: [],
+               layout: %{min: 1, include_later: false}
+             } = Departures.serialize_section(cr_section([]), screen, now, false)
+    end
+
+    test "serializes a CR section with only one direction without adding an empty subsection", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+
+      rows = [
+        %Departure{
+          prediction: %Prediction{
+            id: "inbound",
+            departure_time: DateTime.add(now, 5, :minute),
+            route: route,
+            trip: %Trip{headsign: "South Station", direction_id: 1},
+            stop: %Stop{}
+          }
+        }
+      ]
+
+      assert %{
+               type: :normal_section,
+               rows: [
+                 %{
+                   direction_id: 1,
+                   headsign: %{headsigns: ["South Station", "South Sta"]},
+                   times_with_crowding: [
+                     %{
+                       id: "inbound",
+                       time: %{type: :timestamp, hour: 7, minute: 5}
+                     }
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now, false)
+    end
+
+    test "preserves the input order of mixed-direction CR departures", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+
+      rows = [
+        cr_departure("outbound", route, DateTime.add(now, 10, :minute), "Providence", 0),
+        cr_departure("inbound", route, DateTime.add(now, 5, :minute), "South Station", 1)
+      ]
+
+      assert %{
+               rows: [
+                 %{
+                   direction_id: 0,
+                   headsign: %{headsigns: ["Providence"]},
+                   times_with_crowding: [
+                     %{
+                       id: "outbound",
+                       time: %{type: :timestamp, hour: 7, minute: 10}
+                     }
+                   ]
+                 },
+                 %{
+                   direction_id: 1,
+                   headsign: %{headsigns: ["South Station", "South Sta"]},
+                   times_with_crowding: [
+                     %{
+                       id: "inbound",
+                       time: %{type: :timestamp, hour: 7, minute: 5}
+                     }
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now, false)
+    end
+
+    test "groups consecutive CR departures by route and headsign within a direction", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+
+      rows = [
+        %Departure{
+          prediction: %Prediction{
+            id: "first",
+            departure_time: DateTime.add(now, 5, :minute),
+            route: route,
+            trip: %Trip{headsign: "South Station", direction_id: 1},
+            stop: %Stop{}
+          }
+        },
+        %Departure{
+          prediction: %Prediction{
+            id: "second",
+            departure_time: DateTime.add(now, 25, :minute),
+            route: route,
+            trip: %Trip{headsign: "South Station", direction_id: 1},
+            stop: %Stop{}
+          }
+        }
+      ]
+
+      assert %{
+               type: :normal_section,
+               rows: [
+                 %{
+                   direction_id: 1,
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "PVD"},
+                   headsign: %{headsigns: ["South Station", "South Sta"]},
+                   times_with_crowding: [
+                     %{
+                       id: "first",
+                       time: %{type: :timestamp, hour: 7, minute: 5}
+                     },
+                     %{
+                       id: "second",
+                       time: %{type: :timestamp, hour: 7, minute: 25}
+                     }
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now, false)
+    end
+
+    test "does not group CR departures across an intervening headsign", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+
+      rows = [
+        cr_departure("inbound-first", route, DateTime.add(now, 5, :minute)),
+        cr_departure("outbound", route, DateTime.add(now, 8, :minute), "Providence", 0),
+        cr_departure("inbound-second", route, DateTime.add(now, 25, :minute))
+      ]
+
+      assert %{
+               rows: [
+                 %{
+                   direction_id: 1,
+                   headsign: %{headsigns: ["South Station", "South Sta"]},
+                   times_with_crowding: [
+                     %{
+                       id: "inbound-first",
+                       time: %{type: :timestamp, hour: 7, minute: 5}
+                     }
+                   ]
+                 },
+                 %{
+                   direction_id: 0,
+                   headsign: %{headsigns: ["Providence"]},
+                   times_with_crowding: [
+                     %{
+                       id: "outbound",
+                       time: %{type: :timestamp, hour: 7, minute: 8}
+                     }
+                   ]
+                 },
+                 %{
+                   direction_id: 1,
+                   headsign: %{headsigns: ["South Station", "South Sta"]},
+                   times_with_crowding: [
+                     %{
+                       id: "inbound-second",
+                       time: %{type: :timestamp, hour: 7, minute: 25}
+                     }
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now, false)
+    end
+
+    test "groups consecutive CR departures with matching route and headsign across directions",
+         %{bus_shelter_screen: screen, now: now} do
+      rail = route(id: "CR-Providence", type: :rail)
+
+      rows = [
+        cr_departure("outbound", rail, DateTime.add(now, 5, :minute), "South Station", 0),
+        cr_departure("inbound", rail, DateTime.add(now, 10, :minute), "South Station", 1)
+      ]
+
+      assert %{
+               rows: [
+                 %{
+                   direction_id: 0,
+                   times_with_crowding: [%{id: "outbound"}, %{id: "inbound"}]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now)
+    end
+
+    test "keeps CR departures separate across matching special and alert rows", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      rail = route(id: "CR-Providence", type: :rail)
+
+      separators = [
+        headway_row(route: rail, direction_id: 1, displayed_headsign: "South Station"),
+        special_trip_row(
+          schedule_id: "first",
+          departure_time: DateTime.add(now, 7, :minute),
+          route: rail,
+          headsign: "South Station",
+          direction_id: 1,
+          special_trip_type: :first_trip
+        ),
+        special_trip_row(
+          schedule_id: "ended",
+          departure_time: now,
+          route: rail,
+          headsign: "South Station",
+          direction_id: 1,
+          special_trip_type: :service_ended
+        ),
+        alert_row(
+          alert_id: "alert",
+          effect: :station_closure,
+          header: "Station closed",
+          active_period: [{now, nil}],
+          informed_entity_ids: ["stop"],
+          route: rail,
+          direction_id: 1,
+          displayed_headsign: "South Station",
+          stop_name: "Test Station",
+          mode: :cr
+        )
+      ]
+
+      for separator <- separators do
+        rows = [
+          cr_departure("first", rail, DateTime.add(now, 5, :minute)),
+          separator,
+          cr_departure("second", rail, DateTime.add(now, 10, :minute))
+        ]
+
+        assert %{
+                 rows: [
+                   %{times_with_crowding: [%{id: "first"}]},
+                   _separator,
+                   %{times_with_crowding: [%{id: "second"}]}
+                 ]
+               } = Departures.serialize_section(cr_section(rows), screen, now)
+      end
+    end
+
+    test "keeps consecutive CR departures with different routes separate", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      providence = route(id: "CR-Providence", type: :rail)
+      franklin = route(id: "CR-Franklin", type: :rail)
+
+      rows = [
+        cr_departure("pvd", providence, DateTime.add(now, 5, :minute)),
+        cr_departure("franklin", franklin, DateTime.add(now, 10, :minute))
+      ]
+
+      assert %{
+               rows: [
+                 %{
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "PVD"},
+                   times_with_crowding: [
+                     %{id: "pvd", time: %{type: :timestamp, hour: 7, minute: 5}}
+                   ]
+                 },
+                 %{
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "FRK"},
+                   times_with_crowding: [
+                     %{id: "franklin", time: %{type: :timestamp, hour: 7, minute: 10}}
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now)
+    end
+
+    test "limits CR normal sections to the maximum row count", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+      max_rows = Departures.max_rows_per_section()
+
+      rows =
+        for minute <- 1..(max_rows + 1) do
+          cr_departure("cr-#{minute}", route, DateTime.add(now, minute, :minute))
+        end
+
+      assert %{rows: [%{times_with_crowding: times}]} =
+               Departures.serialize_section(cr_section(rows), screen, now, false)
+
+      assert Enum.map(times, & &1.id) == for(minute <- 1..max_rows, do: "cr-#{minute}")
+    end
+
+    test "applies the CR row limit before considering directions", %{
+      dup_screen: screen,
+      now: now
+    } do
+      rail = route(id: "CR-Providence", type: :rail)
+      max_rows = Departures.max_rows_per_section()
+
+      outbound =
+        for minute <- 1..max_rows do
+          cr_departure(
+            "outbound-#{minute}",
+            rail,
+            DateTime.add(now, minute, :minute),
+            "Providence",
+            0
+          )
+        end
+
+      inbound = cr_departure("inbound", rail, DateTime.add(now, 30, :minute))
+
+      assert %{rows: rows} =
+               Departures.serialize_section(cr_section(outbound ++ [inbound]), screen, now)
+
+      expected =
+        for minute <- 1..max_rows do
+          {0, "outbound-#{minute}", %{type: :timestamp, hour: 7, minute: minute}}
+        end
+
+      assert Enum.map(rows, fn %{
+                                 direction_id: direction,
+                                 times_with_crowding: [%{id: id, time: time}]
+                               } ->
+               {direction, id, time}
+             end) == expected
+    end
+
+    test "serializes CR track numbers as text pills", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+
+      departure =
+        cr_departure("tracked", route, DateTime.add(now, 5, :minute))
+        |> put_in([Access.key(:prediction), Access.key(:track_number)], 7)
+
+      assert %{
+               rows: [
+                 %{
+                   route: %{
+                     type: :text,
+                     text: "TR7",
+                     color: :purple,
+                     route_abbrev: "PVD"
+                   },
+                   times_with_crowding: [
+                     %{
+                       id: "tracked",
+                       time: %{type: :timestamp, hour: 7, minute: 5}
+                     }
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section([departure]), screen, now, false)
+    end
+
+    test "serializes live and scheduled CR departure times", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      route = route(id: "CR-Providence", type: :rail)
+
+      prediction =
+        cr_departure("live", route, DateTime.add(now, 5, :minute))
+
+      schedule = %Departure{
+        schedule: %Schedule{
+          id: "scheduled",
+          departure_time: DateTime.add(now, 25, :minute),
+          route: route,
+          trip: %Trip{headsign: "Providence", direction_id: 0},
+          stop: %Stop{}
+        }
+      }
+
+      assert %{
+               rows: [
+                 %{
+                   times_with_crowding: [
+                     %{
+                       id: "live",
+                       time: %{type: :timestamp, hour: 7, minute: 5},
+                       is_live: true
+                     }
+                   ]
+                 },
+                 %{
+                   times_with_crowding: [
+                     %{
+                       id: "scheduled",
+                       time: %{type: :timestamp, hour: 7, minute: 25},
+                       is_live: false
+                     }
+                   ]
+                 }
+               ]
+             } =
+               Departures.serialize_section(
+                 cr_section([prediction, schedule]),
+                 screen,
+                 now,
+                 false
+               )
+    end
+
+    test "serializes CR headway rows on shelter screens", %{
+      bus_shelter_screen: shelter,
+      now: now
+    } do
+      rail = route(id: "CR-Providence", type: :rail)
+
+      row =
+        headway_row(
+          route: rail,
+          direction_id: 1,
+          displayed_headsign: "South Station",
+          range: {20, 30}
+        )
+
+      assert %{
+               rows: [
+                 %{
+                   id: id,
+                   direction_id: 1,
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "PVD"},
+                   headsign: %{headsigns: ["South Station", "South Sta"]},
+                   times_with_crowding: [
+                     %{id: id, time: %{type: :headway, range: %{lo: 20, hi: 30}}}
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section([row]), shelter, now)
+    end
+
+    test "serializes CR headway rows on DUP screens", %{dup_screen: dup, now: now} do
+      rail = route(id: "CR-Providence", type: :rail)
+
+      row =
+        headway_row(
+          route: rail,
+          direction_id: 1,
+          displayed_headsign: "South Station",
+          range: {20, 30}
+        )
+
+      assert %{
+               rows: [
+                 %{
+                   id: dup_id,
+                   direction_id: 1,
+                   headsign: %{headsigns: ["South Station"]},
+                   times_with_crowding: [
+                     %{id: dup_id, time: %{type: :status, pages: ["every 20-30m"]}}
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section([row]), dup, now)
+    end
+
+    test "serializes route pills and station-closure icons for CR alerts", %{
+      pre_fare_screen: screen,
+      now: now
+    } do
+      providence = route(id: "CR-Providence", type: :rail)
+      franklin = route(id: "CR-Franklin", type: :rail)
+
+      alert =
+        alert_row(
+          alert_id: "cr-alert",
+          effect: :station_closure,
+          header: "Station closed",
+          active_period: [{now, nil}],
+          informed_entity_ids: ["stop"],
+          route: providence,
+          direction_id: 1,
+          displayed_headsign: "South Station",
+          stop_name: "Test Station",
+          mode: :cr
+        )
+
+      assert %{
+               rows: [
+                 %{
+                   type: :alert_row,
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "PVD"},
+                   icon: %{color: :purple, effect: :station_closure}
+                 },
+                 %{
+                   type: :alert_row,
+                   route: %{type: :icon, icon: :rail, color: :purple},
+                   icon: %{color: :purple, effect: :station_closure}
+                 }
+               ]
+             } =
+               Departures.serialize_section(
+                 cr_section([alert, %{alert | routes: [providence, franklin]}]),
+                 screen,
+                 now
+               )
+    end
+
+    test "serializes CR first-trip and service-ended rows", %{
+      bus_shelter_screen: screen,
+      now: now
+    } do
+      rail = route(id: "CR-Providence", type: :rail)
+
+      rows =
+        for {id, type} <- [{"first", :first_trip}, {"ended", :service_ended}] do
+          special_trip_row(
+            schedule_id: id,
+            departure_time: DateTime.add(now, 5, :minute),
+            route: rail,
+            headsign: "South Station",
+            direction_id: 1,
+            special_trip_type: type
+          )
+        end
+
+      assert %{
+               rows: [
+                 %{
+                   direction_id: 1,
+                   is_first_trip: true,
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "PVD"},
+                   times_with_crowding: [
+                     %{id: "first", time: %{type: :timestamp, hour: 7, minute: 5}}
+                   ]
+                 },
+                 %{
+                   direction_id: 1,
+                   is_first_trip: false,
+                   route: %{type: :icon, icon: :rail, color: :purple, route_abbrev: "PVD"},
+                   times_with_crowding: [
+                     %{id: "ended", time: %{type: :overnight, with_text: true, is_live: false}}
+                   ]
+                 }
+               ]
+             } = Departures.serialize_section(cr_section(rows), screen, now)
     end
   end
 
