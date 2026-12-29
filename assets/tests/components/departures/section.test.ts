@@ -687,6 +687,103 @@ describe("trimSections", () => {
       ]);
     });
 
+    test.each([
+      ["1m", () => countdown(1, "28-imminent")],
+      [
+        "Now",
+        () =>
+          timeWithCrowding.build({
+            id: "28-imminent",
+            time: { type: "text", text: "Now" },
+            time_in_epoch: now.getTime() / 1000,
+          }),
+      ],
+    ])(
+      "preserves a second countdown when the first is %s instead of a later timestamp",
+      (_label, firstDeparture) => {
+        const first = firstDeparture();
+        const scheduled = (
+          minutes: number,
+          id: string,
+          hour: number,
+          minute: number,
+        ): TimeWithCrowding =>
+          timeWithCrowding.build({
+            id,
+            time: { type: "timestamp", hour, minute },
+            time_in_epoch: now.getTime() / 1000 + minutes * 60,
+          });
+        const sections = [
+          busDepartureSection([
+            departureRowWithRouteAndHeadsign("28", [first, countdown(10)]),
+            departureRowWithRouteAndHeadsign("31", [countdown(8)]),
+            departureRowWithRouteAndHeadsign("29 via Franklin", [
+              countdown(21),
+            ]),
+            departureRowWithRouteAndHeadsign("29", [
+              scheduled(30, "6:13", 6, 13),
+              scheduled(109, "7:32", 7, 32),
+            ]),
+          ]),
+        ];
+
+        expect(trimSections(sections)).toMatchObject([
+          {
+            rows: {
+              aboveFold: [
+                {
+                  route: { text: "28" },
+                  times_with_crowding: [{ id: "28-imminent" }, { id: "10" }],
+                },
+                { route: { text: "31" } },
+                { route: { text: "29 via Franklin" } },
+                {
+                  route: { text: "29" },
+                  times_with_crowding: [{ id: "6:13" }],
+                },
+              ],
+              belowFold: [],
+            },
+          },
+        ]);
+      },
+    );
+
+    test("still trims a third departure when the first is Now", () => {
+      const first = timeWithCrowding.build({
+        id: "now",
+        time: { type: "text", text: "Now" },
+        time_in_epoch: now.getTime() / 1000,
+      });
+      const sections = [
+        busDepartureSection([
+          departureRowWithRouteAndHeadsign("28", [
+            first,
+            countdown(10),
+            countdown(20),
+          ]),
+          departureRowWithRouteAndHeadsign("29", [countdown(1), countdown(30)]),
+        ]),
+      ];
+
+      expect(trimSections(sections)).toMatchObject([
+        {
+          rows: {
+            aboveFold: [
+              {
+                route: { text: "28" },
+                times_with_crowding: [{ id: "now" }, { id: "10" }],
+              },
+              {
+                route: { text: "29" },
+                times_with_crowding: [{ id: "1" }, { id: "30" }],
+              },
+            ],
+          },
+        },
+      ]);
+    });
+
     test("moves only a destination's final countdown into Later", () => {
       const initialSections = [
         busDepartureSection([

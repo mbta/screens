@@ -403,7 +403,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
     serialized_rows =
       rows
       |> Enum.take(@max_rows_per_section)
-      |> group_consecutive_departures(screen, :ferry)
+      |> group_consecutive_departures(screen)
       |> Enum.map(&serialize_departure_group(&1, screen, now))
 
     %{
@@ -432,7 +432,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
       rows
       |> Enum.map(&serialize_departure_group([&1], screen, now))
       |> Enum.sort_by(&route_grouping_departure_row_sort_key/1)
-      |> group_departure_rows_by_route()
+      |> maybe_group_departure_rows_by_route(screen)
       |> Enum.take(@max_rows_per_section)
       |> Enum.map(fn
         [serialized] -> serialized
@@ -489,8 +489,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
           rows: rows,
           layout: layout,
           header: %Header{} = header,
-          grouping_type: grouping_type,
-          mode: mode
+          grouping_type: grouping_type
         },
         screen,
         now,
@@ -499,7 +498,7 @@ defmodule Screens.V2.WidgetInstance.Departures do
     serialized_rows =
       rows
       |> Enum.take(@max_rows_per_section)
-      |> group_consecutive_departures(screen, mode)
+      |> group_consecutive_departures(screen)
       |> Enum.map(&serialize_departure_group(&1, screen, now))
 
     %{
@@ -708,6 +707,13 @@ defmodule Screens.V2.WidgetInstance.Departures do
     |> Enum.map(fn key -> groups |> Map.fetch!(key) |> Enum.reverse() end)
   end
 
+  @spec maybe_group_departure_rows_by_route([serialized_normal_section_row()], Screen.t()) ::
+          [[serialized_normal_section_row()]]
+  defp maybe_group_departure_rows_by_route(rows, %Screen{app_id: :dup_v2}),
+    do: Enum.map(rows, &[&1])
+
+  defp maybe_group_departure_rows_by_route(rows, _screen), do: group_departure_rows_by_route(rows)
+
   # First trips remain separate, while regular timed trips group by route and headsign.
   @spec route_grouping_key(map()) ::
           {RoutePill.t(), serialized_headsign()} | reference()
@@ -745,16 +751,16 @@ defmodule Screens.V2.WidgetInstance.Departures do
   Groups consecutive departures that have the same route and headsign.
   Rows that are not departures are never grouped.
   """
-  @spec group_consecutive_departures([NormalSection.row()], Screen.t(), Mode.t()) :: [
+  @spec group_consecutive_departures([NormalSection.row()], Screen.t()) :: [
           [NormalSection.row()]
         ]
-  def group_consecutive_departures(rows, screen, mode)
+  def group_consecutive_departures(rows, screen)
 
-  def group_consecutive_departures(rows, %Screen{app_id: :dup_v2}, :ferry) do
-    Enum.chunk_by(rows, fn _ -> make_ref() end)
+  def group_consecutive_departures(rows, %Screen{app_id: :dup_v2}) do
+    Enum.map(rows, &[&1])
   end
 
-  def group_consecutive_departures(rows, _screen, _mode) do
+  def group_consecutive_departures(rows, _screen) do
     Enum.chunk_by(rows, &row_departure_grouping(&1))
   end
 
