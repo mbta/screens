@@ -71,6 +71,10 @@
       padding: 0 0.5em;
     }
 
+    tr:nth-child(2) th {
+      vertical-align: top;
+    }
+
     input,
     select {
       box-sizing: border-box;
@@ -147,8 +151,18 @@
   border-bottom: 1px dotted;
 }
 
-.admin-editor__json-filter {
-  font-family: monospace;
+.admin-editor__text-filter-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1em;
+
+  &__search {
+    display: flex;
+  }
+
+  .admin-editor__json-filter {
+    min-width: 0;
+  }
 }
 
 .admin-editor__textarea {
