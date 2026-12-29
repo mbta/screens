@@ -1,15 +1,204 @@
 /** @jest-environment jsdom */
 
 import {
+  afterEach,
+  beforeEach,
   describe,
   expect,
+  jest,
   test,
 } from "@jest/globals";
-import {
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import Destination, {
   buildPageContent,
   nextSizingState,
   PHASES,
 } from "Components/dup/departures/destination";
+import {
+  CURRENT_PAGE_INTERVAL_MS,
+  Provider as CurrentPageProvider,
+} from "Context/current_page_provider";
+
+describe("Rendering", () => {
+  const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+  let availableWidth: number;
+
+  beforeEach(() => {
+    availableWidth = 100;
+
+    // jsdom does not calculate layout; model each character as one unit wide.
+    jest
+      .spyOn(Element.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: Element) {
+        // If `textContent` does not exist on `this`, our test was incorrectly setup
+        return this.textContent!.length;
+      });
+    jest
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockImplementation(() => availableWidth);
+
+    // jsdom does not implement the font loading API, requiring us to override it
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { ready: Promise.resolve() },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+
+    if (originalFonts) {
+      Object.defineProperty(document, "fonts", originalFonts);
+    } else {
+      Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
+  test("waits for fonts before measuring and renders a single fitting headsign on either page", async () => {
+    let resolveFonts: () => void = () => {
+      throw new Error("Font promise was not initialized");
+    };
+
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: {
+        ready: new Promise<void>((resolve) => {
+          resolveFonts = resolve;
+        }),
+      },
+    });
+
+    const { container } = render(<Destination headsigns={["North Station"]} />);
+
+    // before fonts are loaded, we render two headsign lines
+    expect(
+      container.querySelectorAll(".departure-destination__headsign"),
+    ).toHaveLength(2);
+
+    await act(async () => resolveFonts());
+
+    // fonts have loaded, "North Station" should fit on just one line
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll(".departure-destination__headsign"),
+      ).toHaveLength(1),
+    );
+    expect(screen.getByText("North Station")).toBeInTheDocument();
+  });
+
+  test("uses a fitting abbreviation on one page before trying two pages", async () => {
+    const abbreviatedHeadsign = "North Sta";
+    availableWidth = abbreviatedHeadsign.length + 1;
+
+    const { container } = render(
+      <Destination headsigns={["North Station", abbreviatedHeadsign]} />,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll(".departure-destination__headsign"),
+      ).toHaveLength(1),
+    );
+    expect(screen.getByText(abbreviatedHeadsign)).toBeInTheDocument();
+  });
+
+  test("splits a headsign across pages and follows the current page", async () => {
+    jest.useFakeTimers();
+
+    // enough to fit "North Station" + ellipsis
+    availableWidth = 15;
+
+    const headsigns = ["North Station via Downtown"];
+    const { container } = render(
+      <CurrentPageProvider>
+        <Destination headsigns={headsigns} />
+      </CurrentPageProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll(".departure-destination__headsign"),
+      ).toHaveLength(1),
+    );
+    expect(screen.getByText("North Station…")).toBeInTheDocument();
+
+    act(() => jest.advanceTimersByTime(CURRENT_PAGE_INTERVAL_MS));
+    expect(screen.getByText("…via Downtown")).toBeInTheDocument();
+  });
+
+  test("tries a shorter headsign on two pages when the full headsign cannot fit", async () => {
+    jest.useFakeTimers();
+
+    // this available width value does not cleanly align with word breaks in our headsigns
+    availableWidth = 13;
+
+    const headsigns = ["Extraordinarily long destination", "Long destination"];
+    const { container } = render(
+      <CurrentPageProvider>
+        <Destination headsigns={headsigns} />
+      </CurrentPageProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll(".departure-destination__headsign"),
+      ).toHaveLength(1),
+    );
+    expect(screen.getByText("Long…")).toBeInTheDocument();
+
+    act(() => jest.advanceTimersByTime(CURRENT_PAGE_INTERVAL_MS));
+    expect(screen.getByText("…destination")).toBeInTheDocument();
+  });
+
+  test("keeps the full second-page text for CSS truncation when it cannot fit", async () => {
+    jest.useFakeTimers();
+
+    availableWidth = 4;
+
+    const headsigns = ["One Two Three Four"];
+    const { container } = render(
+      <CurrentPageProvider>
+        <Destination headsigns={headsigns} />
+      </CurrentPageProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll(".departure-destination__headsign"),
+      ).toHaveLength(1),
+    );
+    expect(screen.getByText("One…")).toBeInTheDocument();
+
+    act(() => jest.advanceTimersByTime(CURRENT_PAGE_INTERVAL_MS));
+    // we cannot assert against CSS-truncated text. The next closest thing is
+    // to look at the text content in the DOM
+    expect(screen.getByText("…Two Three Four")).toBeInTheDocument();
+  });
+
+  test("does not measure after unmounting while fonts are loading", async () => {
+    let resolveFonts: () => void = () => {
+      throw new Error("Font promise was not initialized");
+    };
+
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: {
+        ready: new Promise<void>((resolve) => {
+          resolveFonts = resolve;
+        }),
+      },
+    });
+
+    const scrollWidth = jest.spyOn(Element.prototype, "scrollWidth", "get");
+    const { unmount } = render(<Destination headsigns={["North Station"]} />);
+
+    unmount();
+    await act(async () => resolveFonts());
+    expect(scrollWidth).not.toHaveBeenCalled();
+  });
+});
 
 describe("nextSizingState", () => {
   // Helper constants for different line fit scenarios

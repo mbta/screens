@@ -9,6 +9,8 @@ import {
 
 import { getMRAID } from "Util/outfront";
 
+export const CURRENT_PAGE_INTERVAL_MS = 3750;
+
 const Context = createContext(0);
 
 export const useCurrentPage = () => useContext(Context);
@@ -38,7 +40,10 @@ export const Provider: ComponentType<PropsWithChildren> = ({ children }) => {
 
   useEffect(() => {
     if (isPaging) {
-      const interval = setInterval(() => setPage((p) => 1 - p), 3750);
+      const interval = setInterval(
+        () => setPage((p) => 1 - p),
+        CURRENT_PAGE_INTERVAL_MS,
+      );
       return () => clearInterval(interval);
     } else {
       return () => {};
