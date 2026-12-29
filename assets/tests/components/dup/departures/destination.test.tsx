@@ -1,4 +1,10 @@
-import { describe, expect, test } from "@jest/globals";
+/** @jest-environment jsdom */
+
+import {
+  describe,
+  expect,
+  test,
+} from "@jest/globals";
 import {
   buildPageContent,
   nextSizingState,
@@ -111,6 +117,16 @@ describe("nextSizingState", () => {
         ...bothOverflow,
       };
       expect(nextSizingState(state)).toEqual({ phase: PHASES.Done });
+    });
+
+    test("remains DONE regardless of line fit", () => {
+      expect(
+        nextSizingState({
+          ...oneLineBase,
+          phase: PHASES.Done,
+          ...bothOverflow,
+        }),
+      ).toEqual({ phase: PHASES.Done });
     });
   });
 });
