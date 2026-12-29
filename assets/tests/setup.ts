@@ -13,6 +13,7 @@ import "@testing-library/jest-dom/jest-globals";
  */
 
 jest.mock("Util/dataset", () => ({
+  __esModule: true,
   fetchDatasetValue: () => "10",
   getDataset: () => ({}),
   getDatasetValue: () => undefined,
