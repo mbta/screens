@@ -1118,6 +1118,68 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
              } = Departures.serialize_section(section, screen, now)
     end
 
+    test "does not group bus departures for DUPs", %{dup_screen: screen, now: now} do
+      route = route(id: "15", type: :bus)
+
+      rows = [
+        build_departure("a1", route, DateTime.add(now, 1, :minute)),
+        build_departure("a2", route, DateTime.add(now, 2, :minute))
+      ]
+
+      assert %{
+               mode: :bus,
+               rows: [
+                 %{times_with_crowding: [%{id: "a1"}]},
+                 %{times_with_crowding: [%{id: "a2"}]}
+               ]
+             } = Departures.serialize_section(bus_section(rows), screen, now)
+    end
+
+    test "does not group bus destinations for DUPs", %{dup_screen: screen, now: now} do
+      route = route(id: "15", type: :bus)
+
+      rows = [
+        build_departure("a1", route, DateTime.add(now, 1, :minute), "Nubian"),
+        build_departure("a2", route, DateTime.add(now, 2, :minute), "Nubian")
+      ]
+
+      assert %{
+               rows: [
+                 %{times_with_crowding: [%{id: "a1"}]},
+                 %{times_with_crowding: [%{id: "a2"}]}
+               ]
+             } = Departures.serialize_section(bus_section(rows, :destination), screen, now)
+    end
+
+    test "keeps subway departures separate on DUPs", %{dup_screen: screen, now: now} do
+      for {mode, route_id, route_type} <- [
+            {:rl, "Red", :subway},
+            {:gl, "Green-D", :light_rail}
+          ] do
+        route = route(id: route_id, type: route_type)
+
+        rows = [
+          build_departure("first", route, DateTime.add(now, 1, :minute), "Destination"),
+          build_departure("second", route, DateTime.add(now, 2, :minute), "Destination")
+        ]
+
+        section = %NormalSection{
+          rows: rows,
+          layout: %Layout{},
+          header: %Header{title: "Section Header"},
+          grouping_type: :time,
+          mode: mode
+        }
+
+        assert %{
+                 rows: [
+                   %{times_with_crowding: [%{id: "first"}]},
+                   %{times_with_crowding: [%{id: "second"}]}
+                 ]
+               } = Departures.serialize_section(section, screen, now)
+      end
+    end
+
     test "limits bus destinations after grouping rather than individual departures", %{
       bus_shelter_screen: screen,
       now: now
@@ -1472,7 +1534,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       expected = [[d1, d2], [d3], [d4], [d5], [d6, d7]]
 
       assert expected ==
-               Departures.group_consecutive_departures(departures, bus_shelter_screen, :bus)
+               Departures.group_consecutive_departures(departures, bus_shelter_screen)
     end
 
     test "groups departures and ignores notices", %{bus_shelter_screen: bus_shelter_screen} do
@@ -1494,7 +1556,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       expected = [[d1, d2], [d3], [n1]]
 
       assert expected ==
-               Departures.group_consecutive_departures(departures, bus_shelter_screen, :bus)
+               Departures.group_consecutive_departures(departures, bus_shelter_screen)
     end
 
     test "keeps departures ungrouped for DUPs for ferry", %{dup_screen: dup_screen} do
@@ -1516,7 +1578,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
 
       departures = [d1, d2, d3, d4]
       expected = [[d1], [d2], [d3], [d4]]
-      assert expected == Departures.group_consecutive_departures(departures, dup_screen, :ferry)
+      assert expected == Departures.group_consecutive_departures(departures, dup_screen)
     end
 
     test "never groups headways or special trips with matching departures or each other", %{
@@ -1530,7 +1592,7 @@ defmodule Screens.V2.WidgetInstance.DeparturesTest do
       service_ended = {%Schedule{route: route, trip: trip}, :service_ended}
       rows = [departure, departure, headway, headway, first_trip, service_ended, departure]
 
-      assert Departures.group_consecutive_departures(rows, screen, :gl) == [
+      assert Departures.group_consecutive_departures(rows, screen) == [
                [departure, departure],
                [headway],
                [headway],
