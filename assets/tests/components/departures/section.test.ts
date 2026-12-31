@@ -18,7 +18,7 @@ import type { TimeWithCrowding } from "Components/departures/departure_times";
 import type { Row } from "Components/departures/normal_section";
 
 const dropId = (rows) => rows.map((row) => _.omit(["id"], row));
-const now = new Date("2026-08-20T16:00:00Z");
+let now: Date;
 
 /**
  * Builds a countdown relative to the fixed test time.
@@ -35,6 +35,7 @@ const countdown = (minutes: number, id = `${minutes}`): TimeWithCrowding =>
   });
 
 beforeEach(() => {
+  now = new Date("2026-08-20T16:00:00Z");
   jest.useFakeTimers().setSystemTime(now);
 });
 
@@ -945,6 +946,390 @@ describe("trimSections", () => {
           },
         },
       ]);
+    });
+  });
+});
+
+describe("commuter rail sections", () => {
+  /**
+   * Builds a commuter rail row with timestamps.
+   *
+   * One timestamp is generated per entry in the `minutes` argument, where a
+   * timestamp will always have an hour value of '7', and a minutes value
+   * corresponding to the entry in `minutes`.
+   *
+   * @param id Identifier for the row and its departure times.
+   * @param direction Direction of travel.
+   * @param minutes Minute values for the departure timestamps.
+   * @returns A commuter rail departure row.
+   */
+  const railRow = (id: string, direction: 0 | 1, minutes: number[]): Row =>
+    departureRow.build({
+      id,
+      direction_id: direction,
+      route: { type: "icon", icon: "rail", color: "purple" },
+      headsign: {
+        headsigns: [direction === 0 ? "Providence" : "South Station"],
+      },
+      times_with_crowding: minutes.map((minute) =>
+        timeWithCrowding.build({
+          id: `${id}-${minute}`,
+          time: { type: "timestamp", hour: 7, minute },
+          time_in_epoch: now.getTime() / 1000 + minute * 60,
+        }),
+      ),
+    });
+
+  test("preserves grouped departures and their direction order when they fit", () => {
+    const outbound = railRow("outbound", 0, [5, 25]);
+    const inbound = railRow("inbound", 1, [10, 30]);
+
+    expect(
+      toDepartureSection(
+        normalSection.build({
+          mode: "cr",
+          grouping_type: "time",
+          rows: [outbound, inbound],
+        }),
+      ),
+    ).toMatchObject({
+      grouping_type: "time",
+      rows: { aboveFold: [outbound, inbound], belowFold: [] },
+    });
+  });
+
+  test("applies the maximum to individual times in grouped CR rows", () => {
+    const outbound = railRow("outbound", 0, [5, 25]);
+    const inbound = railRow("inbound", 1, [10, 30]);
+
+    expect(
+      toDepartureSection(
+        normalSection.build({
+          mode: "cr",
+          layout: { max: 3, include_later: true },
+          rows: [outbound, inbound],
+        }),
+      ),
+    ).toMatchObject({
+      rows: {
+        aboveFold: [
+          {
+            id: "outbound",
+            times_with_crowding: [{ id: "outbound-5" }, { id: "outbound-25" }],
+          },
+          { id: "inbound", times_with_crowding: [{ id: "inbound-10" }] },
+        ],
+        belowFold: [{ times_with_crowding: [{ id: "inbound-30" }] }],
+      },
+    });
+  });
+
+  test("trims CR time-grouped rows from the end over repeated overflow passes", () => {
+    const section = toDepartureSection(
+      normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        layout: { include_later: true },
+        rows: [
+          railRow("outbound", 0, [5, 25]),
+          railRow("inbound", 1, [10, 30]),
+        ],
+      }),
+    );
+
+    const once = trimSections([section]);
+    const twice = trimSections(once);
+
+    expect(once).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            {
+              id: "outbound",
+              times_with_crowding: [
+                { id: "outbound-5" },
+                { id: "outbound-25" },
+              ],
+            },
+            { id: "inbound", times_with_crowding: [{ id: "inbound-10" }] },
+          ],
+          belowFold: [{ times_with_crowding: [{ id: "inbound-30" }] }],
+        },
+      },
+    ]);
+    expect(twice).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            {
+              id: "outbound",
+              times_with_crowding: [
+                { id: "outbound-5" },
+                { id: "outbound-25" },
+              ],
+            },
+          ],
+          belowFold: [
+            { times_with_crowding: [{ id: "inbound-10" }] },
+            { times_with_crowding: [{ id: "inbound-30" }] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  test("trims CR special times in row order while retaining alerts", () => {
+    const alert: Row = {
+      type: "alert_row",
+      id: "alert",
+      route: { type: "icon", icon: "rail", color: "purple" },
+      header_text: { text: [] },
+      additional_text: { text: [] },
+      icon: { effect: "shuttle" },
+    };
+    const headway = departureRow.build({
+      id: "headway",
+      times_with_crowding: [
+        timeWithCrowding.build({
+          id: "headway-time",
+          time: { type: "headway", range: { lo: 10, hi: 15 } },
+        }),
+      ],
+    });
+    const firstTrip = departureRow.build({
+      id: "first-trip",
+      is_first_trip: true,
+      times_with_crowding: [
+        timeWithCrowding.build({
+          id: "first-trip-time",
+          time: { type: "timestamp", hour: 7, minute: 30 },
+        }),
+      ],
+    });
+    const serviceEnded = departureRow.build({
+      id: "service-ended",
+      times_with_crowding: [
+        timeWithCrowding.build({
+          id: "service-ended-time",
+          time: { type: "overnight", with_text: true },
+        }),
+      ],
+    });
+    const section = toDepartureSection(
+      normalSection.build({
+        mode: "cr",
+        layout: { min: 2, include_later: true },
+        rows: [
+          railRow("outbound", 0, [5, 25]),
+          alert,
+          headway,
+          firstTrip,
+          serviceEnded,
+        ],
+      }),
+    );
+
+    const once = trimSections([section]);
+    const twice = trimSections(once);
+    const threeTimes = trimSections(twice);
+    const fourTimes = trimSections(threeTimes);
+
+    expect(once).toMatchObject([
+      {
+        rows: {
+          belowFold: [{ times_with_crowding: [{ id: "service-ended-time" }] }],
+        },
+      },
+    ]);
+    expect(threeTimes).toMatchObject([
+      {
+        rows: {
+          aboveFold: [{ id: "outbound" }, alert],
+          belowFold: [
+            { times_with_crowding: [{ id: "headway-time" }] },
+            {
+              is_first_trip: true,
+              times_with_crowding: [{ id: "first-trip-time" }],
+            },
+            { times_with_crowding: [{ id: "service-ended-time" }] },
+          ],
+        },
+      },
+    ]);
+    expect(fourTimes).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            { id: "outbound", times_with_crowding: [{ id: "outbound-5" }] },
+            alert,
+          ],
+          belowFold: [
+            { times_with_crowding: [{ id: "outbound-25" }] },
+            { times_with_crowding: [{ id: "headway-time" }] },
+            { is_first_trip: true },
+            { times_with_crowding: [{ id: "service-ended-time" }] },
+          ],
+        },
+      },
+    ]);
+    expect(trimSections(fourTimes)).toBe(fourTimes);
+  });
+
+  test("trims CR to base before other sections, then stops at min", () => {
+    const rail = toDepartureSection(
+      normalSection.build({
+        mode: "cr",
+        layout: { base: 2, min: 1, include_later: true },
+        rows: [railRow("outbound", 0, [5, 15, 25])],
+      }),
+    );
+    const other = toDepartureSection(
+      normalSection.build({
+        mode: "rl",
+        layout: { base: 2, min: 2 },
+        rows: departureRow.buildList(2),
+      }),
+    );
+
+    const once = trimSections([rail, other]);
+    const twice = trimSections(once);
+
+    expect(once).toMatchObject([
+      {
+        rows: {
+          aboveFold: [
+            {
+              times_with_crowding: [
+                { id: "outbound-5" },
+                { id: "outbound-15" },
+              ],
+            },
+          ],
+          belowFold: [{ times_with_crowding: [{ id: "outbound-25" }] }],
+        },
+      },
+      other,
+    ]);
+    expect(twice).toMatchObject([
+      {
+        rows: {
+          aboveFold: [{ times_with_crowding: [{ id: "outbound-5" }] }],
+          belowFold: [
+            { times_with_crowding: [{ id: "outbound-15" }] },
+            { times_with_crowding: [{ id: "outbound-25" }] },
+          ],
+        },
+      },
+      other,
+    ]);
+    expect(trimSections(twice)).toBe(twice);
+  });
+
+  test("trims CR departures from the end without balancing directions", () => {
+    const outbound = railRow("outbound", 0, [5, 25]);
+    const extraOutbound = railRow("extra-outbound", 0, [15]);
+    const inbound = railRow("inbound", 1, [10]);
+    const section = toDepartureSection(
+      normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        layout: { include_later: true },
+        rows: [outbound, extraOutbound, inbound],
+      }),
+    );
+
+    const once = trimSections([section]);
+    expect(once).toMatchObject([
+      {
+        rows: {
+          aboveFold: [outbound, extraOutbound],
+          belowFold: [{ times_with_crowding: [{ id: "inbound-10" }] }],
+        },
+      },
+    ]);
+    expect(trimSections(once)).toMatchObject([
+      {
+        rows: {
+          aboveFold: [outbound],
+          belowFold: [
+            { times_with_crowding: [{ id: "extra-outbound-15" }] },
+            { times_with_crowding: [{ id: "inbound-10" }] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  test("trims a larger CR section before a bus section at its base", () => {
+    const bus = toDepartureSection(
+      normalSection.build({
+        mode: "bus",
+        layout: { base: 2 },
+        rows: departureRow.buildList(2),
+      }),
+    );
+    const outbound = railRow("outbound", 0, [5, 25]);
+    const extraOutbound = railRow("extra-outbound", 0, [15, 35]);
+    const inbound = railRow("inbound", 1, [10]);
+    const rail = toDepartureSection(
+      normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        layout: { base: 2, include_later: true },
+        rows: [outbound, extraOutbound, inbound],
+      }),
+    );
+
+    const once = trimSections([bus, rail]);
+    const twice = trimSections(once);
+
+    expect(once).toMatchObject([
+      bus,
+      {
+        rows: {
+          aboveFold: [outbound, extraOutbound],
+          belowFold: [{ times_with_crowding: [{ id: "inbound-10" }] }],
+        },
+      },
+    ]);
+    expect(twice).toMatchObject([
+      bus,
+      {
+        rows: {
+          aboveFold: [
+            outbound,
+            {
+              id: "extra-outbound",
+              times_with_crowding: [{ id: "extra-outbound-15" }],
+            },
+          ],
+          belowFold: [
+            { times_with_crowding: [{ id: "extra-outbound-35" }] },
+            { times_with_crowding: [{ id: "inbound-10" }] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  test("applies max to time-grouped CR departures", () => {
+    const outbound = railRow("outbound", 0, [5]);
+    const extraOutbound = railRow("extra-outbound", 0, [15]);
+
+    expect(
+      toDepartureSection(
+        normalSection.build({
+          mode: "cr",
+          grouping_type: "time",
+          layout: { max: 2, include_later: true },
+          rows: [outbound, extraOutbound, railRow("inbound", 1, [10])],
+        }),
+      ),
+    ).toMatchObject({
+      rows: {
+        aboveFold: [outbound, extraOutbound],
+        belowFold: [{ times_with_crowding: [{ id: "inbound-10" }] }],
+      },
     });
   });
 });

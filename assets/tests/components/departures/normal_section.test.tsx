@@ -9,7 +9,8 @@ import {
 } from "Components/departures/normal_section";
 import type DepartureRow from "Components/departures/departure_row";
 import { MIN_LATER_DEPARTURES } from "Components/departures/later_departures";
-import { departureRow } from "./factories";
+import { toDepartureSection } from "Components/departures/section";
+import { departureRow, normalSection } from "./factories";
 
 /**
  * Builds a departure row with a destination based on the provided `id`.
@@ -107,5 +108,86 @@ describe("NormalSection", () => {
         }
       },
     );
+  });
+
+  describe("direction dividers", () => {
+    test("renders a divider after the last row of the first CR direction", () => {
+      const rows = [
+        departureRow.build({
+          id: "providence",
+          direction_id: 0,
+          headsign: { headsigns: ["Providence"] },
+        }),
+        departureRow.build({
+          id: "stoughton",
+          direction_id: 0,
+          headsign: { headsigns: ["Stoughton"] },
+        }),
+        departureRow.build({
+          id: "south-station",
+          direction_id: 1,
+          headsign: { headsigns: ["South Station"] },
+        }),
+      ];
+      const section = toDepartureSection(
+        normalSection.build({
+          mode: "cr",
+          grouping_type: "destination",
+          rows,
+        }),
+      );
+      if (section.type !== "folded_section") {
+        throw new Error("Expected folded section");
+      }
+
+      const { container } = render(<NormalSection {...section} />);
+      const splitRows = container.querySelectorAll(
+        ".departure-row--direction-split",
+      );
+
+      expect(splitRows).toHaveLength(1);
+      // The CSS class applies a divider `::after()` the last row of a
+      // direction, which is why this is "Stoughton" and not "South Station"
+      expect(splitRows[0]).toHaveTextContent("Stoughton");
+    });
+
+    test("does not render a direction divider for time-grouped CR departures", () => {
+      const rows = [
+        departureRow.build({
+          id: "providence",
+          direction_id: 0,
+          headsign: { headsigns: ["Providence"] },
+        }),
+        departureRow.build({
+          id: "stoughton",
+          direction_id: 0,
+          headsign: { headsigns: ["Stoughton"] },
+        }),
+        departureRow.build({
+          id: "south-station",
+          direction_id: 1,
+          headsign: { headsigns: ["South Station"] },
+        }),
+      ];
+      const section = toDepartureSection(
+        normalSection.build({
+          mode: "cr",
+          grouping_type: "time",
+          rows,
+        }),
+      );
+      if (section.type !== "folded_section") {
+        throw new Error("Expected folded section");
+      }
+
+      const { container } = render(<NormalSection {...section} />);
+      const splitRows = container.querySelectorAll(
+        ".departure-row--direction-split",
+      );
+
+      expect(screen.getByText("Stoughton")).toBeInTheDocument();
+      expect(screen.getByText("South Station")).toBeInTheDocument();
+      expect(splitRows).toHaveLength(0);
+    });
   });
 });
