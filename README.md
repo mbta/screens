@@ -31,6 +31,21 @@ On <sup>almost</sup> all of our screen types, we use a common "framework" to fet
 
 Check out [ARCHITECTURE.md](/ARCHITECTURE.md) for an overview of the application architecture, as well as links to further more detailed documentation.
 
+## Schedule-based headways
+
+The supervised Headways runtime loads current and next service-day schedules for
+supported screen departure sections, then refreshes them periodically. It keeps
+the previous publication if a refresh fails; refresh failures are logged.
+`Headways.status/0` reports its load state and coverage. The runtime starts with
+automatic refresh disabled in tests.
+
+`Screens.HeadwaysV3.schedules_for_headways/0` defaults to the current MBTA
+service date; pass a `Date` to request another service date.
+
+In development, RDS updates `priv/local/headways_comparison.csv` by parent station,
+route set, and direction. Existing rows without a direction are marked `N/A`
+until that station and route set are observed again.
+
 ## Packaging the DUP app
 
 The DUP screens require the client app to be packaged into a single HTML file rather than dynamically served from our Phoenix server.

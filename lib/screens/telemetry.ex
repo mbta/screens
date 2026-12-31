@@ -3,6 +3,8 @@ defmodule Screens.Telemetry do
 
   use Supervisor
 
+  require Logger
+
   alias Screens.V2.ScreenData
   alias Screens.V3Api
 
@@ -34,6 +36,14 @@ defmodule Screens.Telemetry do
       event_names = wrap_event_names(event_names)
       :ok = :telemetry.attach_many(name, event_names, &Screens.Telemetry.handle_event/4, config)
     end
+
+    :ok =
+      :telemetry.attach(
+        "screens-headways-refresh-failure",
+        [:headways, :refresh, :failure],
+        &__MODULE__.log_headways_failure/4,
+        nil
+      )
 
     children = [
       {
@@ -150,6 +160,12 @@ defmodule Screens.Telemetry do
 
       Enum.concat([[event: Enum.join(name, ".")], measurements, metadata])
     end)
+  end
+
+  def log_headways_failure(_event, _measurements, metadata, _config) do
+    Logger.warning(
+      "headways refresh failed stage=#{inspect(metadata[:stage])} reason=#{metadata[:reason]}"
+    )
   end
 
   defp get_parent_span_id do

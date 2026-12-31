@@ -14,9 +14,12 @@ defmodule Screens.V2.RDS do
 
   require Screens.Alerts.Alert
 
+  alias Headways, as: HeadwaysLib
+
   alias Screens.Alerts.Alert
   alias Screens.Alerts.AlertLocation
   alias Screens.Headsigns.Headsign
+  alias Screens.HeadwaysComparison
   alias Screens.Headways, as: Headway
   alias Screens.LastTrip.LastTrip
   alias Screens.Lines.Line
@@ -234,10 +237,15 @@ defmodule Screens.V2.RDS do
         stop_ids
         |> Enum.map(&stops_by_id[&1])
         |> Enum.flat_map(fn
-          %Stop{location_type: 0} = stop -> [stop]
-          %Stop{child_stops: stops} when is_list(stops) -> stops
+          %Stop{location_type: 0} = stop ->
+            [stop]
+
+          %Stop{id: parent_id, child_stops: stops} when is_list(stops) ->
+            Enum.map(stops, &%{&1 | parent_station: %Stop{id: parent_id}})
+
           # stop ID in screen configuration does not exist; drop it
-          nil -> []
+          nil ->
+            []
         end)
 
       {:ok, child_stops}
@@ -274,6 +282,12 @@ defmodule Screens.V2.RDS do
 
     destination_alerts = alerts_for_destinations(destinations, alerts, typical_patterns, mode)
 
+    parent_stop_ids =
+      Map.new(child_stops, fn
+        %Stop{id: id, parent_station: %Stop{id: parent_id}} -> {id, parent_id}
+        %Stop{id: id} -> {id, nil}
+      end)
+
     items =
       destinations
       |> Enum.map(fn destination ->
@@ -286,6 +300,7 @@ defmodule Screens.V2.RDS do
           routes_for_section,
           last_trip_departed?(key, now),
           destination_alerts,
+          parent_stop_ids,
           params,
           now
         )
@@ -325,35 +340,25 @@ defmodule Screens.V2.RDS do
           [Route.t()],
           boolean(),
           destination_alert_map(),
+          %{optional(Stop.id()) => Stop.id() | nil},
           Params.t(),
           DateTime.t()
         ) :: item() | nil
   defp destination_state(
-         {%Stop{id: stop_id}, _line, headsign} = destination,
+         {%Stop{id: stop_id} = stop, _line, headsign} = destination,
          departures,
          schedules,
          routes_for_section,
          last_trip_departed?,
          destination_alerts,
+         parent_stop_ids,
          %Params{mode: mode, direction_id: param_direction_id},
          now
        ) do
-    headways = @headways.get(stop_id, now)
-    impacted_by_alert? = Map.has_key?(destination_alerts, destination)
-
     {first_schedule, last_schedule} =
       schedules
       |> Enum.sort_by(&Schedule.time(&1), DateTime)
       |> then(&{List.first(&1), List.last(&1)})
-
-    presented_departures =
-      Enum.filter(
-        departures,
-        &presented_departure?(&1, not is_nil(headways), impacted_by_alert?, mode)
-      )
-
-    service_state =
-      scheduled_service_state(first_schedule, last_schedule, headways, last_trip_departed?, now)
 
     direction_id =
       cond do
@@ -378,6 +383,59 @@ defmodule Screens.V2.RDS do
               end
           end
       end
+
+    parent_stop_id =
+      Map.get(parent_stop_ids, stop_id) ||
+        case stop.parent_station do
+          %Stop{id: id} -> id
+          _ -> nil
+        end
+
+    route_ids =
+      destination_route_ids(schedules, departures, direction_id)
+
+    headways =
+      if is_binary(parent_stop_id) and direction_id in [0, 1] and route_ids != [] do
+        query = %{
+          parent_stop_id: parent_stop_id,
+          direction_id: direction_id,
+          route_ids: route_ids
+        }
+
+        case HeadwaysLib.get(query, time: now) do
+          {:ok, headways} -> headways
+          {:stale, headways} -> headways
+          {:error, _} -> nil
+        end
+      end
+
+    if is_binary(parent_stop_id) and direction_id in [0, 1] and route_ids != [] do
+      old_headways = @headways.get(stop_id, now)
+
+      if parent_stop_id == "place-wtcst" do
+        IO.inspect(route_ids)
+        IO.inspect(destination, label: "Destination")
+        IO.inspect({old_headways, headways}, label: "Headways comparison for place-wtcst")
+      end
+
+      HeadwaysComparison.record(parent_stop_id, route_ids, direction_id, old_headways, headways)
+    end
+
+    # IO.inspect(headways,
+    #   label:
+    #     "Headways for stop #{inspect(%{parent_stop_id: parent_stop_id, direction_id: direction_id, route_ids: route_ids})}"
+    # )
+
+    impacted_by_alert? = Map.has_key?(destination_alerts, destination)
+
+    presented_departures =
+      Enum.filter(
+        departures,
+        &presented_departure?(&1, not is_nil(headways), impacted_by_alert?, mode)
+      )
+
+    service_state =
+      scheduled_service_state(first_schedule, last_schedule, headways, last_trip_departed?, now)
 
     cond do
       presented_departures != [] ->
@@ -433,6 +491,31 @@ defmodule Screens.V2.RDS do
       true ->
         nil
     end
+  end
+
+  defp destination_route_ids(schedules, departures, direction_id) do
+    schedules
+    |> Enum.filter(&(Schedule.direction_id(&1) == direction_id))
+    |> Enum.flat_map(fn
+      %Schedule{route: %Route{id: id}} when is_binary(id) -> [id]
+      _ -> []
+    end)
+    |> case do
+      [] ->
+        departures
+        |> Enum.filter(&(Departure.direction_id(&1) in [direction_id, nil]))
+        |> Enum.flat_map(fn departure ->
+          case Departure.route(departure) do
+            %Route{id: id} when is_binary(id) -> [id]
+            _ -> []
+          end
+        end)
+
+      ids ->
+        ids
+    end
+    |> Enum.uniq()
+    |> Enum.sort()
   end
 
   defp presented_departure?(

@@ -32,6 +32,8 @@ defmodule Screens.Application do
         {Task.Supervisor, name: Screens.DeviceMonitor.Supervisor},
         Screens.DeviceMonitor,
         Screens.Telemetry,
+        headways_child(),
+        Screens.HeadwaysComparison,
         {Phoenix.PubSub, name: ScreensWeb.PubSub},
         ScreensWeb.Endpoint
       ]
@@ -65,5 +67,11 @@ defmodule Screens.Application do
   defp backup_runner_task_supervisor_child do
     if Application.get_env(:screens, Screens.Config.Backup)[:enabled],
       do: {Highlander, Screens.Config.Backup.Runner}
+  end
+
+  if Mix.env() == :test do
+    defp headways_child, do: {Headways, schedule_provider: Screens.HeadwaysV3, refresh: false}
+  else
+    defp headways_child, do: {Headways, schedule_provider: Screens.HeadwaysV3}
   end
 end

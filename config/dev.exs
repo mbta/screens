@@ -90,3 +90,5 @@ config :phoenix, :stacktrace_depth, 20
 config :phoenix, :plug_init_mode, :runtime
 
 config :screens, :redirect_http?, false
+
+config :screens, Screens.HeadwaysComparison, path: "priv/local/headways_comparison.csv"
