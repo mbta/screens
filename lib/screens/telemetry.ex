@@ -35,6 +35,14 @@ defmodule Screens.Telemetry do
       :ok = :telemetry.attach_many(name, event_names, &Screens.Telemetry.handle_event/4, config)
     end
 
+    :ok =
+      :telemetry.attach(
+        "screens-headways-refresh-failure",
+        [:headways, :refresh, :failure],
+        &__MODULE__.log_headways_failure/4,
+        nil
+      )
+
     children = [
       {
         :telemetry_poller,
@@ -150,6 +158,12 @@ defmodule Screens.Telemetry do
 
       Enum.concat([[event: Enum.join(name, ".")], measurements, metadata])
     end)
+  end
+
+  def log_headways_failure(_event, _measurements, metadata, _config) do
+    Logster.warning(
+      "headways refresh failed stage=#{inspect(metadata[:stage])} reason=#{metadata[:reason]}"
+    )
   end
 
   defp get_parent_span_id do

@@ -70,6 +70,7 @@ defmodule Screens.MixProject do
       {:ex_cldr_messages, "~> 2.0"},
       {:gettext, "~> 1.1.0"},
       {:guardian, "~> 2.5.0"},
+      {:headways, github: "mbta/headways", branch: "rs/feat/schedule-provider"},
       {:highlander, "~> 0.2.1"},
       {:jason, "~> 1.0"},
       {:logster, "~> 2.0.0-rc.5"},
