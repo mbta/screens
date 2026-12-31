@@ -8,7 +8,7 @@ import {
   jest,
   test,
 } from "@jest/globals";
-import { act, render } from "@testing-library/react";
+import { act, render, within } from "@testing-library/react";
 
 import Departures from "Components/departures";
 import { report } from "Util/sentry";
@@ -375,6 +375,244 @@ describe("Departures resizing", () => {
     ).toHaveLength(2);
     expect(container.querySelector(".later-departures")).not.toBeNull();
     expect(report).not.toHaveBeenCalled();
+  });
+
+  describe("commuter rail (cr) section resizing", () => {
+    /**
+     * Builds a commuter rail row with timestamps.
+     *
+     * One timestamp is generated per entry in the `minutes` argument, where a
+     * timestamp will always have an hour value of '7', and a minutes value
+     * corresponding to the entry in `minutes`.
+     *
+     * @param headsign Destination shown on the row.
+     * @param direction Direction of travel.
+     * @param minutes Minute values for the departure timestamps.
+     * @returns A commuter rail departure row.
+     */
+    const railRow = (headsign: string, direction: 0 | 1, minutes: number[]) =>
+      departureRow.build({
+        direction_id: direction,
+        route: { type: "icon", icon: "rail", color: "purple" },
+        headsign: { headsigns: [headsign] },
+        times_with_crowding: minutes.map((minute) =>
+          timeWithCrowding.build({
+            id: `${headsign}-${minute}`,
+            time: { type: "timestamp", hour: 7, minute },
+          }),
+        ),
+      });
+
+    beforeEach(() => {
+      // Model each visible departure time and the Later Departures section as
+      // 100px high.
+      mockScrollHeight(
+        (element) =>
+          element.querySelectorAll(
+            ".departures-section > .departure-row .departure-time-with-crowding",
+          ).length *
+            100 +
+          (element.querySelector(".later-departures") ? 100 : 0),
+      );
+    });
+
+    test("restarts CR departure fitting when departure data changes", () => {
+      availableHeight = 300;
+      const original = normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        rows: [
+          railRow("Providence", 0, [5, 25]),
+          railRow("Stoughton", 0, [15]),
+          railRow("South Station", 1, [10]),
+        ],
+      });
+
+      const { container, rerender } = render(
+        <Departures sections={[original]} />,
+      );
+
+      const originalRows = container.querySelectorAll(
+        ".departures-section > .departure-row",
+      );
+      expect(originalRows).toHaveLength(2);
+      const [providenceRow, stoughtonRow] = originalRows;
+      expect(providenceRow).toHaveTextContent("Providence");
+      expect(providenceRow).toHaveTextContent("7:05");
+      expect(providenceRow).toHaveTextContent("7:25");
+      expect(stoughtonRow).toHaveTextContent("Stoughton");
+      expect(stoughtonRow).toHaveTextContent("7:15");
+      expect(container).not.toHaveTextContent("South Station");
+
+      const refreshed = normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        rows: [
+          railRow("Worcester", 0, [20]),
+          railRow("South Station", 1, [35, 40]),
+        ],
+      });
+      rerender(<Departures sections={[refreshed]} />);
+
+      const rows = container.querySelectorAll(
+        ".departures-section > .departure-row",
+      );
+      expect(rows).toHaveLength(2);
+      const [worcesterRow, southStationRow] = rows;
+      expect(worcesterRow).toHaveTextContent("Worcester");
+      expect(southStationRow).toHaveTextContent("South Station");
+      expect(southStationRow).toHaveTextContent("7:35");
+      expect(southStationRow).toHaveTextContent("7:40");
+      expect(container).not.toHaveTextContent("Providence");
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    // TODO(dept_grouping): This will become officially unsupported when direction-based grouping for CR rolls out
+    test("moves trimmed grouped CR times to Later Departures as available space shrinks", () => {
+      availableHeight = 500;
+      const section = normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        layout: { include_later: true },
+        rows: [
+          railRow("Providence", 0, [5, 25]),
+          railRow("South Station", 1, [10, 20, 30, 40]),
+        ],
+      });
+
+      const { container } = render(<Departures sections={[section]} />);
+
+      expect(container.querySelector(".later-departures")).toBeNull();
+      expect(queryForDepartureTimesWithCrowding(container)).toHaveLength(5);
+
+      availableHeight = 300;
+      act(() => currentObserver().resize());
+
+      const visibleRows = container.querySelectorAll(
+        ".departures-section > .departure-row",
+      );
+      expect(visibleRows).toHaveLength(1);
+      const [providenceRow] = visibleRows;
+      expect(providenceRow).toHaveTextContent("Providence");
+      expect(providenceRow).toHaveTextContent("7:05");
+      expect(providenceRow).toHaveTextContent("7:25");
+
+      const later = container.querySelector<HTMLElement>(".later-departures");
+      if (!later) {
+        throw new Error("Expected Later Departures, but none were found");
+      }
+
+      expect(
+        within(later).getByRole("heading", { name: "Later Departures" }),
+      ).toBeInTheDocument();
+      expect(
+        Array.from(
+          later.querySelectorAll(".departure-time__timestamp"),
+          (time) => time.textContent,
+        ),
+      ).toEqual(["7:10", "7:20", "7:30", "7:40"]);
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    // TODO(dept_grouping): This will become officially unsupported when direction-based grouping for CR rolls out
+    test("keeps the CR minimum and hides trimmed departures when Later Departures are disabled", () => {
+      availableHeight = 200;
+      const section = normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        layout: { min: 2, base: 3, include_later: false },
+        rows: [
+          railRow("Providence", 0, [5, 25, 35]),
+          railRow("South Station", 1, [10, 20]),
+        ],
+      });
+
+      const { container } = render(<Departures sections={[section]} />);
+
+      expect(queryForDepartureTimesWithCrowding(container)).toHaveLength(2);
+      expect(container).toHaveTextContent("7:05");
+      expect(container).toHaveTextContent("7:25");
+      expect(container).not.toHaveTextContent("South Station");
+      expect(container.querySelector(".later-departures")).toBeNull();
+      expect(report).not.toHaveBeenCalled();
+
+      availableHeight = 100;
+      act(() => currentObserver().resize());
+
+      expect(queryForDepartureTimesWithCrowding(container)).toHaveLength(2);
+      expect(container.querySelector(".later-departures")).toBeNull();
+      expect(report).toHaveBeenCalledWith(
+        "warning",
+        "layout failed: departures will overflow",
+      );
+    });
+
+    // TODO(dept_grouping): This will become officially unsupported when direction-based grouping for CR rolls out
+    test("renders mixed CR times in Later Departures after repeated resizing trims", () => {
+      availableHeight = 500;
+      const section = normalSection.build({
+        mode: "cr",
+        grouping_type: "time",
+        layout: { include_later: true },
+        rows: [
+          railRow("Providence", 0, [5, 25]),
+          railRow("South Station", 1, [10]),
+          departureRow.build({
+            headsign: { headsigns: ["South Station headway"] },
+            direction_id: 1,
+            times_with_crowding: [
+              timeWithCrowding.build({
+                time: { type: "headway", range: { lo: 10, hi: 15 } },
+              }),
+            ],
+          }),
+          departureRow.build({
+            headsign: { headsigns: ["South Station first"] },
+            direction_id: 1,
+            is_first_trip: true,
+            times_with_crowding: [
+              timeWithCrowding.build({
+                time: { type: "timestamp", hour: 7, minute: 30 },
+              }),
+            ],
+          }),
+          departureRow.build({
+            headsign: { headsigns: ["South Station ended"] },
+            direction_id: 1,
+            times_with_crowding: [
+              timeWithCrowding.build({
+                time: { type: "overnight", with_text: true },
+              }),
+            ],
+          }),
+        ],
+      });
+
+      const { container } = render(<Departures sections={[section]} />);
+
+      expect(container.querySelector(".later-departures")).toBeNull();
+      expect(queryForDepartureTimesWithCrowding(container)).toHaveLength(5);
+
+      availableHeight = 300;
+      act(() => currentObserver().resize());
+
+      const later = container.querySelector<HTMLElement>(".later-departures");
+      if (!later) {
+        throw new Error("Expected Later Departures, but none were found");
+      }
+
+      expect(
+        container.querySelectorAll(".departures-section > .departure-row"),
+      ).toHaveLength(1);
+      expect(later.querySelectorAll(".departure-row")).toHaveLength(4);
+      expect(later).toHaveTextContent("South Station");
+      expect(later).toHaveTextContent("7:10");
+      expect(later).toHaveTextContent("Every 10-15m");
+      expect(later).toHaveTextContent("First");
+      expect(later).toHaveTextContent("7:30");
+      expect(later).toHaveTextContent("Svc Ended");
+      expect(report).not.toHaveBeenCalled();
+    });
   });
 
   test("restarts fitting from new data rather than retaining the previous trim", () => {
